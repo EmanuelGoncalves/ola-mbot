@@ -37,7 +37,7 @@ Bluetooth, to the real mBot too. Without a robot the app is fully usable.
 | :-: | --- | --- |
 | 🎓 | **Aprender** | The tutorial: seven short lessons. The robot says what to do and points at what to tap. |
 | 🧩 | **Programar** | Tap blocks to build a program, then watch the robot run it on the mat. Moves, lights and light shows, notes and whole tunes, repeats, and the robot's eyes. |
-| 🕹️ | **Conduzir** | Four parts. **Conduzir**: drive with arrows and stop before bumping. **Luzes e sons**: colours, light shows, a piano and tunes. **Sozinho**: the robot follows the black line of the printed circuit, or maps the room. **Explorar**: it finds the way out of the room by itself. |
+| 🕹️ | **Conduzir** | Four parts. **Conduzir**: drive with arrows and stop before bumping; what the real robot's eyes see ahead is drawn on the mat as a box. **Luzes e sons**: colours, light shows, a piano and tunes. **Sozinho**: the robot follows the black line of the printed circuit, or maps the room. **Explorar**: it finds the way out of the room by itself. |
 | ⭐ | **Missões** | Eight gentle challenges with hints and stars. No timers, no failing. |
 | 🗺️ | **Mapas** | Two printed floor maps of six squares by four, 15 cm a square: a house and a fairy-tale kingdom. Twenty-one missions in three levels: go to a thing, pick it up with the «Apanhar» block, carry it somewhere and leave it with «Largar», keeping off the lake, the forest and the river. The robot on screen shows which square the real one should be on. |
 | 🎒 | **Escola** | Matemática and Português exercises for the 2.º ano, in three levels. The answer tells the robot what to do. Many draw new numbers each time and earn their star after three right answers. |

@@ -1,7 +1,7 @@
 import { MissionBoard } from '../js/missions.js';
 import { BluetoothLink } from '../js/robot/bluetooth.js';
 import { RobotHub } from '../js/robot/hub.js';
-import { Simulator } from '../js/robot/simulator.js';
+import { OPEN_MAT, Simulator } from '../js/robot/simulator.js';
 import { DEFAULT_TUNING } from '../js/robot/tuning.js';
 import { exercisesOf, SUBJECTS, YEARS } from '../js/school.js';
 import { Tutorial } from '../js/tutorial.js';
@@ -83,6 +83,30 @@ test('ui: Conduzir shows how far a real robot with a gyro has turned, and nothin
   hub.detach();
   await tick(400);
   equal(compass.hidden, true, 'when the robot went away:');
+});
+
+test('ui: with the eyes on, what a real robot sees twice in the same square becomes a box on the mat', async () => {
+  const { tuning, simulator, hub } = parts();
+  simulator.setWorld(OPEN_MAT);
+  let cm = 50;
+  let left = 0;
+  const view = new DriveView({ hub, simulator, tuning, onFreePlay: () => (left += 1) }).element;
+  const eyes = buttonNamed(view, 'Parar antes de bater');
+  if (eyes.getAttribute('aria-pressed') !== 'true') eyes.click();
+  await tick(500);
+  equal(simulator.boxes, [], 'the robot on screen draws nothing by itself:');
+  hub.attach({ focus() {}, look: async () => ({ blocked: false, cm }), readBearing: async () => null, drive: async () => {}, stop: async () => {} });
+  await tick(700);
+  equal(simulator.boxes, [[7, 4]], '50 cm ahead of the eyes is three squares ahead of the middle of the robot:');
+  ok(left >= 1, 'a lesson or a mission is left first');
+  cm = 300; // too far to tell where it is
+  await tick(700);
+  cm = 400; // nothing in sight
+  await tick(500);
+  equal(simulator.boxes, [[7, 4]]);
+  eyes.click();
+  hub.detach();
+  await tick(250);
 });
 
 test('ui: a light show goes on between the parts of Conduzir, and ends with exploring', async () => {

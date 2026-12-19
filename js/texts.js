@@ -206,6 +206,7 @@ export const T = {
     eyes: 'Olhos do robô',
     eyesToggle: 'Parar antes de bater',
     eyesOff: 'Os olhos estão desligados.',
+    eyesDraw: 'Com os olhos ligados, o que o mBot verdadeiro vê à frente aparece no tapete como uma caixa.',
     eyesClear: 'Caminho livre!',
     eyesBlocked: 'Obstáculo à frente!',
     eyesDistance: (cm) => `Está a ${Math.round(cm)} cm.`,

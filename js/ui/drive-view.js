@@ -2,7 +2,7 @@ import { el, svg } from '../dom.js';
 import { JINGLES, playJingle } from '../jingles.js';
 import { MY_SHOW_ID, playShow, showById, SHOWS } from '../light-shows.js';
 import { followLine, Line } from '../robot/line-follower.js';
-import { OUT_OF_SIGHT_CM, turnBetween } from '../robot/mbot.js';
+import { EYES_AHEAD_CM, OUT_OF_SIGHT_CM, turnBetween } from '../robot/mbot.js';
 import { COLORS, NOTES } from '../robot/palette.js';
 import { distinct, locate, sweep, sweepUntilRepeat } from '../robot/radar.js';
 import { saveTuning, squareOf, TUNING_LIMITS } from '../robot/tuning.js';
@@ -22,6 +22,8 @@ const SPEEDS = [
 const TURN_FACTOR = 0.7;
 const PIANO_NOTE_MS = 300;
 const EYES_POLL_MS = 200;
+/** While driving, the eyes only put on the mat what is nearer than this: further away their wide beam no longer tells where a thing is. */
+const MAT_SIGHT_CM = 100;
 const COMPASS_POLL_MS = 300;
 /** Following a line is steadier at less than the full driving speed, and never slower than the motors can turn. */
 const LINE_SPEED = 0.7;
@@ -71,6 +73,8 @@ export class DriveView {
   /** "Parar antes de bater": the eyes stop the robot from driving into things. */
   #eyesOn = load('eyes', false);
   #eyesWatching = false;
+  /** The square of the mat where the eyes last saw something, as `[x, y]`, or null. */
+  #sighted = null;
   #blocked = false;
   #eyesButton = el('button', { class: 'button', type: 'button', onClick: () => this.#setEyes(!this.#eyesOn) }, '👀 ', T.drive.eyesToggle);
   #eyesStatus = el('p', { class: 'hint eyes-status' });
@@ -142,7 +146,7 @@ export class DriveView {
           el('p', { class: 'hint', text: T.drive.hint }),
           el('div', { class: 'pad' }, DIRECTIONS.map((direction) => this.#arrow(direction)), el('div', { class: 'pad-centre' }, portrait.element)),
           this.#speedChooser(),
-          el('div', { class: 'drive-group' }, el('h3', { text: T.drive.eyes }), el('div', { class: 'row' }, this.#eyesButton, this.#eyesStatus)),
+          el('div', { class: 'drive-group' }, el('h3', { text: T.drive.eyes }), el('div', { class: 'row' }, this.#eyesButton, this.#eyesStatus), el('p', { class: 'hint', text: T.drive.eyesDraw })),
           this.#compass,
         ),
         part(
@@ -604,10 +608,30 @@ export class DriveView {
     this.#eyesWatching = true;
     while (this.#eyesOn) {
       const showing = !document.hidden && (!this.element.closest('[hidden]') || this.#held.length > 0);
-      if (showing && !this.#scan && !this.#line && !this.#explore.exploring) this.#seen(await this.#hub.look());
+      if (showing && !this.#scan && !this.#line && !this.#explore.exploring) {
+        const seen = await this.#hub.look();
+        this.#seen(seen);
+        this.#mark(seen);
+      }
       await sleep(EYES_POLL_MS);
     }
     this.#eyesWatching = false;
+  }
+
+  /**
+   * Puts a box on the mat where the real robot's eyes see something: ahead of the robot on
+   * screen, as far as the eyes say. Only what they see twice running in the same square counts,
+   * so a passing hand or a look taken in the middle of a turn leaves nothing.
+   */
+  #mark({ cm }) {
+    const near = this.#hub.connected && cm !== null && cm > 0 && cm <= MAT_SIGHT_CM;
+    const range = (cm + EYES_AHEAD_CM) / squareOf(this.#tuning).cm;
+    const cell = near ? locate(this.#simulator.pose, { degrees: 0, range }).cell : null;
+    const again = cell !== null && String(cell) === String(this.#sighted);
+    this.#sighted = cell;
+    if (!again || this.#simulator.isBlocked(...cell)) return;
+    this.#onFreePlay(); // the mat is about to change
+    this.#simulator.toggleObstacle(...cell);
   }
 
   /** Shows the gyro's angle a few times a second, while a real robot has one and nothing else is using the robot. */
