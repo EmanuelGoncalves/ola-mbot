@@ -1,7 +1,7 @@
 import { followLine, leanAfter, Line, wheelsFor } from '../js/robot/line-follower.js';
 import { MBot } from '../js/robot/mbot.js';
 import { lineRequest } from '../js/robot/protocol.js';
-import { Simulator } from '../js/robot/simulator.js';
+import { OPEN_MAT, Simulator, WORLD } from '../js/robot/simulator.js';
 import { DEFAULT_TUNING } from '../js/robot/tuning.js';
 import { equal, ok, test } from './harness.js';
 
@@ -75,8 +75,9 @@ test('line: a robot that stops answering is stopped at once, and the following e
   equal(robot.driven, [[100, 100], [0, 0]]);
 });
 
-test('line: the robot on screen starts on its circuit and goes all the way round it', () => {
+for (const [mat, world] of [['small', WORLD], ['large', OPEN_MAT]]) test(`line: on the ${mat} mat the robot on screen starts on its circuit and goes all the way round it`, () => {
   const robot = new Simulator({ tuning: DEFAULT_TUNING, beeper: { play() {} } });
+  robot.setWorld(world);
   equal(robot.lineSeen(), Line.NONE, 'with no circuit there is no line:');
   robot.showCircuit(true);
   equal(robot.lineSeen(), Line.BOTH);

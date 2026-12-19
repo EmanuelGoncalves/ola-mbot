@@ -1,6 +1,7 @@
 import { MBot, noteLength, turnBetween } from '../js/robot/mbot.js';
+import { fitSpin } from '../js/robot/gyro-tuning.js';
 import { RobotHub } from '../js/robot/hub.js';
-import { gyroRequest, headingRequest, lightsPacket, resetPacket, tonePacket, wheelsPacket } from '../js/robot/protocol.js';
+import { gyroRequest, headingRequest, leanRequest, lightsPacket, resetPacket, tonePacket, wheelsPacket } from '../js/robot/protocol.js';
 import { DEFAULT_TUNING, driveTime, turnTime } from '../js/robot/tuning.js';
 import { equal, ok, test } from './harness.js';
 
@@ -267,9 +268,10 @@ test('mbot: the drive ahead and back keeps the middle of the body in place, what
  * A pretend mBot with a gyro: it spins as its wheels say, a fifth of a degree a millisecond at
  * full program speed, and answers the gyro's question a moment later. `way` −1 is a sensor
  * mounted upside down, `dead` one that is not plugged in, `silentAfter` a number of angles
- * after which it stops answering, `firmware` false a robot that does not know the gyro.
+ * after which it stops answering, `firmware` false a robot that does not know the gyro, `leans`
+ * one whose firmware also tells how far the sensor leans.
  */
-function gyroRobot({ way = 1, dead = false, silentAfter = Infinity, heading = 37.5, firmware = true } = {}) {
+function gyroRobot({ way = 1, dead = false, silentAfter = Infinity, heading = 37.5, firmware = true, leans = false } = {}) {
   const link = fakeLink();
   const state = { heading, rate: 0, at: performance.now(), answers: 0 };
   const settle = () => {
@@ -289,7 +291,8 @@ function gyroRobot({ way = 1, dead = false, silentAfter = Infinity, heading = 37
     if (!ready && state.answers++ >= silentAfter) return;
     setTimeout(() => {
       settle();
-      const seen = ready ? Number(!dead) : ((((state.heading * way + 180) % 360) + 360) % 360) - 180;
+      const turnedTo = ((((state.heading * way + 180) % 360) + 360) % 360) - 180;
+      const seen = ready ? (dead ? 0 : leans ? 2 : 1) : bytes[7] === 3 ? turnedTo : LEAN[bytes[7] - 1];
       const reply = new Uint8Array(10);
       reply.set([0xff, 0x55, bytes[3], 2]);
       new DataView(reply.buffer).setFloat32(4, seen, true);
@@ -302,6 +305,9 @@ function gyroRobot({ way = 1, dead = false, silentAfter = Infinity, heading = 37
   const tuning = { ...DEFAULT_TUNING, quarterTurnMs: 476 }; // 90° at a fifth of a degree a millisecond, and the 26 ms lost
   return { link, mbot: new MBot(link, tuning), turned };
 }
+
+/** How far the fake sensor leans around its two flat axes. */
+const LEAN = [3.5, -1.25];
 
 const near = (value, wanted, within, what) => ok(Math.abs(value - wanted) <= within, `${what}: ${value.toFixed(1)}° instead of ${wanted}°`);
 
@@ -415,4 +421,54 @@ test('mbot: without a gyro a turn is timed, as before', async () => {
   const { link, mbot } = robot({ quarterTurnMs: 30 });
   await mbot.spin(1);
   equal(link.sent, [[...wheelsPacket(150, -150)], [...wheelsPacket(0, 0)]]);
+});
+
+test('protocol: the gyro is asked how far it leans around each flat axis', () => {
+  equal([...leanRequest(9, 1)], [0xff, 0x55, 5, 9, 1, 6, 1, 1]);
+  equal([...leanRequest(9, 2)], [0xff, 0x55, 5, 9, 1, 6, 1, 2]);
+});
+
+test('mbot: how far the sensor leans is read only from a firmware that tells', async () => {
+  const { mbot } = gyroRobot({ leans: true });
+  equal(await mbot.readLean(), null, 'before the gyro was looked for:');
+  await mbot.findGyro();
+  equal(await mbot.readLean(), { x: LEAN[0], y: LEAN[1] });
+  const older = gyroRobot();
+  equal(await older.mbot.findGyro(), true);
+  const asked = older.link.sent.length;
+  equal(await older.mbot.readLean(), null, 'the first gyro firmware answers 0 for these axes:');
+  equal(older.link.sent.length, asked, 'so it is not asked');
+});
+
+test('mbot: a timed spin is measured by the gyro, whichever way the sensor is mounted', async () => {
+  for (const way of [1, -1]) {
+    const { mbot, turned } = gyroRobot({ way });
+    equal(await mbot.measureSpin(1, 300), null, 'before the gyro was looked for:');
+    await mbot.findGyro();
+    near(await mbot.measureSpin(1, 300), 60, 6, 'to the right');
+    near(await mbot.measureSpin(-1, 300), 60, 6, 'to the left');
+    near(turned(), 0, 8, 'and back where it was');
+  }
+});
+
+/** A robot that turns a fifth of a degree for each millisecond after the first 26, a little further to the right than to the left. */
+const spinner = (spins = []) => ({
+  spins,
+  measureSpin: async (direction, ms) => (spins.push([direction, ms]), (ms - 26) * 0.2 + direction),
+});
+
+test('gyro tuning: a timed spin is corrected until the gyro sees the angle that is wanted', async () => {
+  const fit = (ms) => Math.round(ms / 10) * 10;
+  const robot = spinner();
+  const found = await fitSpin(robot, { ms: 700, degrees: 90, fit });
+  equal(found.ms, 480, 'the time for 90°:');
+  near(found.right, 91.8, 0.01, 'the last spin to the right');
+  near(found.left, 89.8, 0.01, 'the last spin to the left');
+  equal(robot.spins, [[1, 700], [-1, 700], [1, 480], [-1, 480]], 'right and back left each time:');
+  equal((await fitSpin(spinner(), { ms: 180, degrees: 30, fit })).ms, 180, 'a time that was right stays:');
+});
+
+test('gyro tuning: a robot that does not turn, or a gyro that stops answering, is not believed', async () => {
+  equal(await fitSpin({ measureSpin: async () => 4 }, { ms: 460, degrees: 90 }), null);
+  equal(await fitSpin({ measureSpin: async () => null }, { ms: 460, degrees: 90 }), null);
 });

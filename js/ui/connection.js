@@ -1,6 +1,7 @@
 import { el } from '../dom.js';
 import { BluetoothLink, listsAllDevices } from '../robot/bluetooth.js';
 import { describeHealth } from '../robot/console.js';
+import { fitSpin } from '../robot/gyro-tuning.js';
 import { MBot } from '../robot/mbot.js';
 import { colorById, noteById } from '../robot/palette.js';
 import { correctedSpinTime, measureQuarters, measureStep, spinsOf, spinTime, sweep, sweepUntilRepeat, whereInTurn } from '../robot/radar.js';
@@ -50,6 +51,7 @@ export class Connection {
   #sliders = {};
   #fitReport = el('p', { class: 'notice', 'aria-live': 'polite', hidden: true });
   #spinReport = el('p', { class: 'notice', 'aria-live': 'polite', hidden: true });
+  #gyroReport = el('p', { class: 'notice', 'aria-live': 'polite', hidden: true });
   #resetReport = el('p', { class: 'notice', 'aria-live': 'polite', hidden: true });
   #body = el('div', { class: 'dialog-body' });
 
@@ -227,8 +229,11 @@ export class Connection {
         sweep(this.#hub, { stops: this.#tuning.scanStops, stepMs: this.#tuning.scanStepMs, signal }),
       ),
       el('p', { class: 'hint', text: T.connection.turnsIntro }),
-      this.#testButton(`🧭 ${T.connection.fitTurns}`, (signal) => this.#fitTurns(signal)),
+      this.#testButton(`👀 ${T.connection.fitTurns}`, (signal) => this.#fitTurns(signal)),
       this.#spinReport,
+      el('p', { class: 'hint', text: T.connection.gyroIntro }),
+      this.#testButton(`🧭 ${T.connection.fitGyro}`, (signal) => this.#fitByGyro(signal)),
+      this.#gyroReport,
       el('p', { class: 'hint', text: T.connection.flipIntro }),
       this.#flip('flipDrive', T.connection.flipDrive),
       this.#flip('flipTurn', T.connection.flipTurn),
@@ -311,6 +316,26 @@ export class Connection {
     report(`${T.connection.turnsDone(this.#tuning.quarterTurnMs, this.#tuning.scanStepMs)} ${checked}`);
   }
 
+  /**
+   * Lets the mBot time its turns with the gyro: the quarter turn, then the radar's spin, each to
+   * the right and back to the left until the gyro sees the angle that is wanted.
+   */
+  async #fitByGyro(signal) {
+    const report = (text) => show(this.#gyroReport, text);
+    const mbot = this.#hub.real;
+    if (!mbot) return report(T.connection.fitNeedsRobot);
+    if (!(await mbot.findGyro())) return report(T.connection.gyroMissing);
+    report(T.connection.gyroMeasuring);
+    const found = {};
+    for (const [key, degrees] of [['quarterTurnMs', 90], ['scanStepMs', 360 / this.#tuning.scanStops]]) {
+      found[key] = await fitSpin(mbot, { ms: this.#tuning[key], degrees, fit: (ms) => nearest(key, ms), signal });
+      if (!found[key]) return report(T.connection.gyroFailed);
+      this.#set(key, found[key].ms);
+    }
+    const { right, left } = found.quarterTurnMs;
+    report(T.connection.gyroDone(this.#tuning.quarterTurnMs, this.#tuning.scanStepMs, Math.round(right), Math.round(left)));
+  }
+
   /** Puts every slider back to the value measured on a real mBot; the two switches for the motors stay as they are. */
   #resetTuning() {
     for (const key of Object.keys(this.#sliders)) this.#set(key, DEFAULT_TUNING[key]);
@@ -325,8 +350,7 @@ export class Connection {
 
   /** Sets a tuning value to the nearest it may take. */
   #fit(key, value) {
-    const { min, max, step } = TUNING_LIMITS[key];
-    this.#set(key, Math.max(min, Math.min(max, Math.round(value / step) * step)));
+    this.#set(key, nearest(key, value));
   }
 
   /** Lets the mBot measure its own step with its eyes, and sets the step time from it. */
@@ -352,6 +376,12 @@ export class Connection {
       this.#test = null;
     }
   }
+}
+
+/** The nearest value a tuning slider may take. */
+function nearest(key, value) {
+  const { min, max, step } = TUNING_LIMITS[key];
+  return Math.max(min, Math.min(max, Math.round(value / step) * step));
 }
 
 function show(note, text) {

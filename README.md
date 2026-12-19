@@ -42,7 +42,7 @@ Bluetooth, to the real mBot too. Without a robot the app is fully usable.
 | 🗺️ | **Mapas** | Two printed floor maps of six squares by four, 15 cm a square: a house and a fairy-tale kingdom. Twenty-one missions in three levels: go to a thing, pick it up with the «Apanhar» block, carry it somewhere and leave it with «Largar», keeping off the lake, the forest and the river. The robot on screen shows which square the real one should be on. |
 | 🎒 | **Escola** | Matemática and Português exercises for the 2.º ano, in three levels. The answer tells the robot what to do. Many draw new numbers each time and earn their star after three right answers. |
 | 📡 | **Comando** | The infrared remote that comes in the box, button by button. |
-| 🛠️ | **Pais** | For grown-ups: a panel with what every sensor reads, live, and a command line. What the robot is made of and what the app can and cannot do with it is folded away at the bottom. |
+| 🛠️ | **Pais** | For grown-ups. On the left, what every sensor reads, live, above the help: what the robot is made of and what the app can and cannot do with it. On the right, a command line. |
 
 A red **Parar tudo** button, always in the top bar, ends whatever is running
 and resets the robot.
@@ -124,6 +124,15 @@ The gyro is used wherever the robot turns by itself:
 - **Programs and maps**: every quarter turn is measured.
 - **Conduzir**: a compass shows how far the robot has turned since it was set
   to zero.
+- **Pais**: the gyro's three angles. X and Y tell how far the sensor leans,
+  from where it feels the ground pull; Z is how far the robot has turned on the
+  floor. The sensor does not know where the robot is, only how it is turned.
+- **Ligar ao robô → Afinar o robô**: «Afinar as voltas com o giroscópio» spins
+  the robot to the right and back to the left, measures each spin, and corrects
+  the times of the quarter turn and of the radar's spin until they turn 90° and
+  a twelfth of a turn. It takes about twenty seconds and needs nothing around
+  the robot. These times are for the robot on screen to keep pace, and for the
+  days without the sensor.
 - **Mapa da sala**: the radar goes round once, in measured spins, and each look
   is drawn at the angle the robot really reached. It no longer needs to go on
   past a full turn to find where the turn ended.
@@ -145,7 +154,8 @@ python3 tools/mbot-flash.py write tools/build/firmware/mbot_gyro_firmware/mbot_g
 ```
 
 The remote control and the three button modes stay as they were; the version
-becomes `06.01.009g`. `python3 tools/build-firmware.py factory` builds the
+becomes `06.01.009g2` (the first one, `06.01.009g`, knew only the angle on the
+floor: the app works with it and leaves X and Y empty). `python3 tools/build-firmware.py factory` builds the
 firmware as Makeblock wrote it, to go back.
 
 - The sensor is looked for once a second, so it can be plugged in at any time,
@@ -178,7 +188,10 @@ way, which happens when the two motors were plugged into each other's sockets.
 <details>
 <summary><b>The mat and the real floor</b></summary>
 
-One square of the mat stands for a square of floor, 20 cm wide unless changed in
+The mat for playing freely, in Programar and Conduzir, is 15 squares by 15 with
+the robot starting in the middle, so a room of three metres fits on it. Lessons,
+missions and school exercises keep their own mat of 6 by 6, which their tasks
+were written for. One square of the mat stands for a square of floor, 20 cm wide unless changed in
 "Afinar o robô". One step should cover one square. The eyes call something an
 obstacle when it is less than one square away, as on screen.
 
@@ -342,7 +355,8 @@ Packets follow the factory firmware's parser
 | Read light sensor | `ff 55 04 <index> 01 03 06` → same reply; 0 dark, about 1000 bright |
 | Read the button | `ff 55 05 <index> 01 23 07 00` → `ff 55 <index> 01 <0 or 1> 0d 0a` |
 | Read the gyro's angle | `ff 55 05 <index> 01 06 01 03` → a float32 from −180 to 180; only with the gyro firmware |
-| Is the gyro ready? | `ff 55 05 <index> 01 06 01 04` → 1 when the sensor is plugged in and has stood still once |
+| Is the gyro ready? | `ff 55 05 <index> 01 06 01 04` → 2 when the sensor is plugged in and has stood still once (1 from the first gyro firmware, which does not answer the next row) |
+| How far the gyro leans | `ff 55 05 <index> 01 06 01 <axis>` → a float32 in degrees, for axis 1 (X) or 2 (Y); 0 lying flat |
 | Firmware version | `ff 55 03 <index> 01 00` → `ff 55 <index> 04 <length> <text> 0d 0a` |
 | Stop everything | `ff 55 02 00 04` (motors and buzzer off) |
 
@@ -373,7 +387,7 @@ js/jingles.js         short tunes and sirens for the buzzer (also the «Tocar a 
 js/shortcuts.js       the keyboard shortcuts
 js/light-shows.js     colour sequences for the two lights (also the «Espetáculo de luzes» block), the child's own show, and their player
 js/remote-guide.js    what each remote button does
-js/parents-guide.js   the text folded away at the bottom of the Pais tab
+js/parents-guide.js   the help of the Pais tab
 js/program/           block catalogue, program model, interpreter
 js/robot/             protocol, Bluetooth link, real mBot, simulator, hub, radar, line follower,
                       explorer and its pretend rooms, and the command line

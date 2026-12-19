@@ -1,5 +1,5 @@
 import { sleep } from '../timing.js';
-import { buttonRequest, distanceRequest, gyroRequest, headingRequest, lightRequest, lightsPacket, lineRequest, ReplyParser, resetPacket, sensorRequest, tonePacket, versionRequest, wheelsPacket } from './protocol.js';
+import { buttonRequest, distanceRequest, GYRO_LEANS, gyroRequest, headingRequest, leanRequest, lightRequest, lightsPacket, lineRequest, ReplyParser, resetPacket, sensorRequest, tonePacket, versionRequest, wheelsPacket } from './protocol.js';
 import { driveTime, SPIN_LOST_MS, squareOf, turnTime } from './tuning.js';
 
 const REPLY_TIMEOUT_MS = 400;
@@ -75,6 +75,8 @@ export class MBot {
   #newest = {};
   /** True when a gyro sensor was found the last time it was looked for: see `findGyro`. */
   gyro = false;
+  /** True when the firmware also tells how far the sensor leans: see `readLean`. */
+  leans = false;
   /** True when the firmware knows the gyro, with or without a sensor plugged in. */
   #gyroFirmware = false;
   /** 1 when the gyro counts a turn to the right as positive, −1 when it is mounted the other way up, 0 until a turn showed which. */
@@ -171,8 +173,29 @@ export class MBot {
   async findGyro() {
     const ready = await this.#ask(gyroRequest);
     this.#gyroFirmware = ready !== null;
-    this.gyro = ready === 1;
+    this.gyro = ready >= 1;
+    this.leans = ready === 2;
     return this.gyro;
+  }
+
+  /** How far the sensor leans around its two flat axes, `{ x, y }` in degrees; null without a gyro whose firmware tells, or if no answer. */
+  async readLean() {
+    if (!this.gyro || !this.leans) return null;
+    const [x, y] = [await this.#ask((index) => leanRequest(index, GYRO_LEANS[0])), await this.#ask((index) => leanRequest(index, GYRO_LEANS[1]))];
+    return x === null || y === null ? null : { x, y };
+  }
+
+  /**
+   * Spins by the clock during `ms`, to the right when `direction` is positive, and resolves with
+   * the degrees the gyro saw the robot turn; null without a gyro.
+   */
+  async measureSpin(direction, ms, signal) {
+    const before = this.gyro ? await this.readHeading() : null;
+    if (before === null) return null;
+    await this.rotate(direction, ms, signal);
+    await sleep(2 * GYRO_SETTLE_MS, signal);
+    const after = await this.readHeading();
+    return after === null ? null : Math.abs(turnBetween(before, after));
   }
 
   /** How far the robot has turned on the floor, in degrees from −180 to 180, by the gyro; null if no answer. */

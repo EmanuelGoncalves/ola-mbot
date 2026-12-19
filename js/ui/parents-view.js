@@ -13,8 +13,9 @@ const NOTHING = '—';
 const SENSORS = ['distance', 'line', 'light', 'button', 'gyro', 'firmware', 'link'];
 
 /**
- * The "Pais" tab, for grown-ups: what the sensors read, live, and a command line. What the robot
- * is and what the app can do with it stays folded away at the bottom.
+ * The "Pais" tab, for grown-ups. Where there is room, the left half has what the sensors read,
+ * live, above the help (what the robot is and what the app can do with it), and the right half
+ * is a command line.
  */
 export class ParentsView {
   #hub;
@@ -23,6 +24,8 @@ export class ParentsView {
   /** The value and the note of each sensor, by its id. */
   #metrics = {};
   #eyes = [el('span', { class: 'floor-eye' }), el('span', { class: 'floor-eye' })];
+  /** The gyro's three angles: how far the sensor leans around X and Y, and how far the robot has turned, around Z. */
+  #axes = { X: el('span', { text: NOTHING }), Y: el('span', { text: NOTHING }), Z: el('span', { text: NOTHING }) };
   #status = el('p', { class: 'hint', 'aria-live': 'polite' });
   #liveButton = el('button', { class: 'button', type: 'button', onClick: () => (this.#live ? this.stop() : this.start()) });
   /** The watching of the sensors, while it is on. */
@@ -48,14 +51,14 @@ export class ParentsView {
       el('header', { class: 'view-intro' }, el('h2', { text: T.parents.title })),
       el(
         'section',
-        { class: 'panel' },
+        { class: 'panel parents-sensors' },
         el('div', { class: 'panel-head' }, el('h3', { text: `📟 ${T.parents.sensorsTitle}` }), this.#liveButton),
         el('dl', { class: 'metrics' }, SENSORS.map((id) => this.#metric(id))),
         this.#status,
       ),
       el(
         'section',
-        { class: 'panel' },
+        { class: 'panel parents-console' },
         el('h3', { text: `⌨️ ${T.parents.consoleTitle}` }),
         this.#log,
         el(
@@ -67,14 +70,14 @@ export class ParentsView {
         el('label', { class: 'tuning-check', for: 'console-monitor' }, this.#monitor, T.parents.monitor),
       ),
       el(
-        'details',
-        { class: 'fold parents-guide' },
-        el('summary', { text: `📖 ${T.parents.guide}` }),
+        'section',
+        { class: 'panel parents-guide', tabindex: '0', 'aria-labelledby': 'parents-guide-title' },
+        el('h3', { id: 'parents-guide-title', text: `📖 ${T.parents.guide}` }),
         PARENTS_GUIDE.map((section) =>
           el(
             'section',
             {},
-            el('h3', { text: `${section.icon} ${section.title}` }),
+            el('h4', { text: `${section.icon} ${section.title}` }),
             section.paragraphs.map((text) => el('p', { text })),
             section.list && el('ul', { class: 'steps' }, section.list.map((text) => el('li', { text }))),
           ),
@@ -82,6 +85,7 @@ export class ParentsView {
       ),
     );
     this.#metrics.line.value.replaceChildren(...this.#eyes);
+    this.#metrics.gyro.value.replaceChildren(...Object.entries(this.#axes).map(([axis, angle]) => el('span', { class: 'metric-axis' }, el('small', { text: axis }), angle)));
     this.#input.addEventListener('keydown', (event) => this.#recall(event));
     // The sensors asked all the time would bury the bytes of a single order.
     this.#monitor.addEventListener('change', () => this.#monitor.checked && this.stop());
@@ -118,7 +122,7 @@ export class ParentsView {
     const { name, note } = T.parents.sensors[id];
     const value = el('dd', { class: 'metric-value', text: NOTHING });
     this.#metrics[id] = { value, note: el('dd', { class: 'metric-note', text: note }) };
-    return el('div', { class: 'metric' }, el('dt', { text: name }), value, this.#metrics[id].note);
+    return el('div', { class: 'metric', 'data-sensor': id }, el('dt', { text: name }), value, this.#metrics[id].note);
   }
 
   #drawLive() {
@@ -138,6 +142,7 @@ export class ParentsView {
     const light = await ask((robot) => robot.readLight());
     const pressed = await ask((robot) => robot.readButton());
     const heading = real?.gyro ? await ask((robot) => robot.readHeading()) : null;
+    const lean = await ask((robot) => robot.readLean());
     if (real !== this.#versionOf) {
       this.#version = await ask((robot) => robot.readVersion());
       if (this.#version || !real) this.#versionOf = real;
@@ -150,7 +155,7 @@ export class ParentsView {
     this.#metrics.line.note.textContent = T.parents.lineSeen[seen] ?? T.parents.sensors.line.note;
     show('light', light === null ? null : String(Math.round(light)));
     show('button', pressed === null ? null : pressed ? T.parents.pressed : T.parents.released);
-    show('gyro', heading === null ? null : T.parents.degrees(heading));
+    for (const [axis, angle] of [['X', lean?.x], ['Y', lean?.y], ['Z', heading]]) this.#axes[axis].textContent = angle == null ? NOTHING : T.parents.degrees(angle);
     show('firmware', this.#version);
     show('link', real ? T.parents.answeredIn(answeredIn) : null);
     this.#metrics.link.note.textContent = real ? describeHealth(this.#link.health) : T.parents.sensors.link.note;

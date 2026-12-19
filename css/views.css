@@ -393,24 +393,72 @@
   gap: 8px;
 }
 
-@media (min-width: 900px) {
+.parents-guide h4 {
+  margin: 0 0 6px;
+  font: 700 1.05rem/1.3 var(--font-display);
+}
+
+.parents-guide > section {
+  display: grid;
+  gap: 8px;
+}
+
+/* The screen in two: on the left the sensors and, in what is left below them, the help; the command line all down the right */
+@media (min-width: 900px) and (min-height: 560px) {
   .parents-view {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    grid-template-rows: auto minmax(0, auto) minmax(12rem, 1fr);
+    height: 100%;
   }
 
-  .parents-view > .view-intro,
-  .parents-view > .fold {
+  .parents-view > .view-intro {
     grid-column: 1 / -1;
+  }
+
+  .parents-sensors {
+    grid-area: 2 / 1;
+    overflow-y: auto; /* only where the screen is too short for them and the help */
+  }
+
+  .parents-guide {
+    grid-area: 3 / 1;
+    overflow-y: auto;
+  }
+
+  .parents-console {
+    grid-area: 2 / 2 / 4 / 3;
+  }
+
+  .parents-console .console-log {
+    flex: 1;
+    height: auto;
+    min-height: 0;
   }
 }
 
 /* What the sensors read right now: one tile each, with a name, a large value and a note */
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
   gap: 10px;
   margin: 0;
+}
+
+/* The gyro has three angles */
+.metric[data-sensor="gyro"] {
+  grid-column: span 2;
+}
+
+.metric-axis {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-right: 8px;
+}
+
+.metric-axis small {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
 }
 
 .metric {
@@ -436,7 +484,8 @@
 
 .metric-value {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 0 6px;
   min-height: 2rem;
   font: 700 1.5rem/1.3 var(--font-display);
   font-variant-numeric: tabular-nums;

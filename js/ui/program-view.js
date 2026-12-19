@@ -2,7 +2,7 @@ import { el } from '../dom.js';
 import { MAP_SQUARE_CM } from '../maps.js';
 import { runProgram } from '../program/interpreter.js';
 import { Program } from '../program/program.js';
-import { Mishap } from '../robot/simulator.js';
+import { Mishap, OPEN_MAT } from '../robot/simulator.js';
 import { squareOf } from '../robot/tuning.js';
 import { BLOCK_KEYS, keyOf, PROGRAM_KEYS } from '../shortcuts.js';
 import { load, save } from '../storage.js';
@@ -15,6 +15,8 @@ import { roundDots } from './round-dots.js';
 import { StageView } from './stage-view.js';
 
 const FREE_PLAY = 'free';
+/** Where the boxes of the free-play mat are kept: those of the old, smaller mat would be in the wrong place. */
+const BOXES = 'boxes:15';
 
 /** The "Programar" tab: the lesson coach or the mission on top, then blocks, the program, the mat and the run buttons. */
 export class ProgramView {
@@ -98,7 +100,7 @@ export class ProgramView {
       this.#messageAction.replaceChildren(); // an offer to undo is only good until the next change
     });
     simulator.addEventListener('world', () => {
-      if (this.#slot === FREE_PLAY) save('boxes', simulator.boxes);
+      if (this.#slot === FREE_PLAY) save(BOXES, simulator.boxes);
     });
     simulator.addEventListener('bump', () => this.#say(T.program.bump));
     simulator.addEventListener('thing', ({ detail: { what, thing } }) => this.#say(thing ? T.maps[what](thing.the) : T.maps[what]));
@@ -233,7 +235,7 @@ export class ProgramView {
     const saved = lesson ? lesson.program : this.#board.active?.make ? [] : load(`program:${this.#slot}`, []);
     this.#program.replace(Program.revive(saved));
     this.#editor.moveCursorToEnd();
-    this.#simulator.setWorld(this.#activity ? this.#activity.world : { obstacles: savedBoxes() });
+    this.#simulator.setWorld(this.#activity ? this.#activity.world : { ...OPEN_MAT, obstacles: savedBoxes() });
     // On a printed map a step is one of its squares, not one of the mat's.
     if (this.#activity?.map) this.#tuning.mapCm = MAP_SQUARE_CM;
     else delete this.#tuning.mapCm;
@@ -297,6 +299,6 @@ function wordsFor(mission) {
 
 /** The boxes the child left on the free-play mat. */
 function savedBoxes() {
-  const boxes = load('boxes', []);
+  const boxes = load(BOXES, []);
   return Array.isArray(boxes) ? boxes.filter((box) => Array.isArray(box) && box.length === 2) : [];
 }

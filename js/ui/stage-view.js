@@ -4,6 +4,10 @@ import { createRobotFigure } from './robot-figure.js';
 
 const CELL = 100;
 const POPUP_MS = 800;
+/** The width and the dots of the mat's lines (as in stage.css), on a mat with up to this many squares across. */
+const GRID_LINE = 3;
+const GRID_DOTS = [2, 12];
+const FEW_SQUARES = 6;
 const STAR_PATH = 'M0,-30 L8.8,-12.1 28.5,-9.3 14.3,4.6 17.6,24.3 0,15 -17.6,24.3 -14.3,4.6 -28.5,-9.3 -8.8,-12.1 Z';
 
 /** The size of a sign's letters, by how many it has: `[up to this many, size]`. */
@@ -83,6 +87,10 @@ export class StageView {
     for (let x = 1; x < cols; x++) lines.push(`M${x * CELL},12 V${rows * CELL - 12}`);
     for (let y = 1; y < rows; y++) lines.push(`M12,${y * CELL} H${cols * CELL - 12}`);
     this.#grid.setAttribute('d', lines.join(' '));
+    // On a mat with more squares everything is drawn smaller: its dotted lines are made as much larger.
+    const larger = Math.max(cols, rows, FEW_SQUARES) / FEW_SQUARES;
+    this.#grid.style.strokeWidth = larger > 1 ? GRID_LINE * larger : '';
+    this.#grid.style.strokeDasharray = larger > 1 ? GRID_DOTS.map((length) => length * larger).join(' ') : '';
     this.#startMark.replaceChildren(
       ...(map
         ? [

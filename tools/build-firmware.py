@@ -7,7 +7,7 @@
 Needs arduino-cli with the `arduino:avr` core and Makeblock's library (`MakeBlockDrive`), whose
 example `mbot_factory_firmware` is the robot's own program, version 06.01.009. That program
 knows the question "how far has the gyro turned?" but has its answer commented out. This puts
-an answer back, written for the angle around the upright axis only:
+an answer back, written for this app:
 
 - the sensor (an MPU-6050 on the wires every port shares) is looked for once a second until it
   is found, so it may be plugged in at any time, into any port;
@@ -16,7 +16,10 @@ an answer back, written for the angle around the upright axis only:
 - its turning is added up 200 times a second, whatever the robot is doing, so the angle is right
   however seldom it is asked for;
 - the question for axis 3 answers the angle, from -180 to 180 degrees; the one for axis 4 answers
-  1 when the sensor is there and has stood still once, which is when the angle can be trusted.
+  2 when the sensor is there and has stood still once, which is when the angle can be trusted
+  (the first version of this firmware, 06.01.009g, answered 1 and knew no other axis);
+- the questions for axes 1 and 2 answer how far the sensor leans, in degrees, from where it feels
+  the ground pull: 0 when it lies flat. These are read when asked for.
 
 Everything else is Makeblock's: the remote control and the three button modes stay.
 The result is tools/build/firmware/<name>/<name>.ino.hex; put it in with tools/mbot-flash.py.
@@ -55,12 +58,13 @@ static bool gyroWrite(uint8_t address, uint8_t reg, uint8_t value)
   return Wire.endTransmission() == 0;
 }
 
-// How fast the robot turns around its upright axis: 65.5 for each degree a second.
-static bool gyroRead(int16_t *turning)
+// Reads `count` numbers of two bytes each, from register `reg` on. At 0x47 is how fast the
+// robot turns around its upright axis: 65.5 for each degree a second.
+static bool gyroRead(uint8_t reg, int16_t *numbers, uint8_t count)
 {
   Wire.beginTransmission(gyroAddress);
-  Wire.write(0x47);
-  bool ok = Wire.endTransmission(false) == 0 && Wire.requestFrom(gyroAddress, (uint8_t)2) == 2;
+  Wire.write(reg);
+  bool ok = Wire.endTransmission(false) == 0 && Wire.requestFrom(gyroAddress, (uint8_t)(2 * count)) == 2 * count;
   if(Wire.getWireTimeoutFlag())
   {
     Wire.clearWireTimeoutFlag();
@@ -70,9 +74,27 @@ static bool gyroRead(int16_t *turning)
   {
     return false;
   }
-  uint8_t first = Wire.read();
-  *turning = (int16_t)((first << 8) | Wire.read());
+  for(uint8_t i = 0; i < count; i++)
+  {
+    uint8_t first = Wire.read();
+    numbers[i] = (int16_t)((first << 8) | Wire.read());
+  }
   return true;
+}
+
+// How far the sensor leans, in degrees, by where it feels the ground pull: Makeblock's X angle
+// (axis 1) or Y angle (axis 2). Read when asked for; 0 without a sensor.
+static float gyroLean(uint8_t axis)
+{
+  int16_t pull[3];
+  if(gyroAddress == 0 || !gyroRead(0x3b, pull, 3))
+  {
+    return 0;
+  }
+  float along = pull[axis - 1];
+  float across = pull[2 - axis];
+  float up = pull[2];
+  return atan2(along, sqrt(across * across + up * up)) * 57.29578;
 }
 
 // Looks for the sensor at its two addresses: wakes it, smooths it a little, sets it to 500 degrees a second.
@@ -144,7 +166,7 @@ void gyroUpdate()
   }
   gyroAt = now;
   int16_t turning;
-  if(!gyroRead(&turning))
+  if(!gyroRead(0x47, &turning, 1))
   {
     if(++gyroFails > 20)  // unplugged
     {
@@ -174,13 +196,17 @@ void gyroUpdate()
 ANSWER = '''    case  GYRO:
     {
       int axis = readBuffer(7);
-      if(axis == 3)
+      if(axis == 1 || axis == 2)
+      {
+        value = gyroLean(axis);
+      }
+      else if(axis == 3)
       {
         value = heading;
       }
       else if(axis == 4)
       {
-        value = gyroReady ? 1 : 0;
+        value = gyroReady ? 2 : 0;  // 2: this firmware also answers axes 1 and 2
       }
       sendFloat(value);
     }
@@ -201,7 +227,7 @@ def with_gyro(text):
     text = swap(text, 'MePort generalDevice;\n', 'MePort generalDevice;\n' + HEADING)
     text = swap(text, '  ir.begin(); \n', '  ir.begin(); \n  gyroBegin();\n')
     text = swap(text, '    get_ir_command();\n    serialHandle();\n', '    get_ir_command();\n    serialHandle();\n    gyroUpdate();\n')
-    return swap(text, 'String mVersion = "06.01.009";', 'String mVersion = "06.01.009g";')
+    return swap(text, 'String mVersion = "06.01.009";', 'String mVersion = "06.01.009g2";')
 
 
 def library():

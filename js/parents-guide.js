@@ -77,7 +77,7 @@ export const PARENTS_GUIDE = [
       'Matriz de LED 8×16: uma cara para o robô, com olhos, números e palavras curtas.',
       'Servo: um braço, uma bandeira ou uma garra simples.',
       'Sensor de som ou de movimento: bater palmas para arrancar, ou um robô de guarda.',
-      'Giroscópio (Me 3-Axis Accelerometer and Gyro Sensor): com ele as voltas são medidas em vez de contadas pelo tempo. Liga-se a qualquer porta livre, deitado. O programa de fábrica não o lê: é preciso carregar no robô, por USB a partir de um computador, o programa de fábrica com o giroscópio ligado (o README explica como). O mostrador «Giroscópio», em cima, e a bússola do separador «Conduzir» mostram o ângulo quando o sensor está pronto, o que acontece depois de o robô estar parado pouco mais de um segundo.',
+      'Giroscópio (Me 3-Axis Accelerometer and Gyro Sensor): com ele as voltas são medidas em vez de contadas pelo tempo. Liga-se a qualquer porta livre, deitado. O programa de fábrica não o lê: é preciso carregar no robô, por USB a partir de um computador, o programa de fábrica com o giroscópio ligado (o README explica como). O mostrador «Giroscópio», em cima, mostra os três ângulos do sensor: X e Y dizem quanto ele está inclinado e Z quanto o robô rodou no chão, que é também o que mostra a bússola do separador «Conduzir». O sensor não sabe onde o robô está na sala, só como está virado. Fica pronto depois de o robô estar parado pouco mais de um segundo. Com ele, «Ligar ao robô → Afinar o robô» tem um botão que afina as voltas em vinte segundos.',
     ],
   },
 ];

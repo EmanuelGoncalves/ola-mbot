@@ -202,7 +202,7 @@ test('maps: opening a mission shows its map in Programar, with steps of 15 cm an
   equal(view.element.querySelector('.stage').getAttribute('viewBox'), '0 0 600 400');
   ok(view.element.querySelector('.block-chip[data-type="pick"]') && view.element.querySelector('.block-chip[data-type="drop"]'), 'no blocks to pick up and put down');
   board.leave();
-  equal([simulator.world.cols, simulator.world.rows, simulator.things.length], [6, 6, 0]);
+  equal([simulator.world.cols, simulator.world.rows, simulator.things.length], [15, 15, 0], 'back on the mat for playing freely:');
   ok(!('map' in view.element.dataset) && tuning.mapCm === undefined, 'after leaving the map');
 });
 

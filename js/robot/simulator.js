@@ -1,11 +1,18 @@
 import { animate, nextFrame } from '../timing.js';
 import { squareOf } from './tuning.js';
 
-/** The mat: a grid of cells. Heading is in degrees, 0 pointing up, growing clockwise. */
+/** The mat of the lessons, missions and exercises: a grid of cells. Heading is in degrees, 0 pointing up, growing clockwise. */
 export const WORLD = Object.freeze({
   cols: 6,
   rows: 6,
   start: Object.freeze({ x: 1, y: 4, heading: 0 }),
+});
+
+/** The mat for playing freely, with room for a real room: the robot starts in its middle. */
+export const OPEN_MAT = Object.freeze({
+  cols: 15,
+  rows: 15,
+  start: Object.freeze({ x: 7, y: 7, heading: 0 }),
 });
 
 /**
@@ -25,8 +32,8 @@ const BUMP_DISTANCE = 0.18;
 const TRAIL_SPACING = 0.1;
 const TRAIL_LIMIT = 800;
 const RAY_STEP = 0.05;
-/** The circuit for following a line: a circle through the starting square, in squares. */
-const CIRCUIT = Object.freeze({ x: 2.5, y: 2.5, radius: Math.hypot(1.5, 1.5) });
+/** The circuit for following a line: a circle through the starting square, its centre this far from it, in squares. */
+const CIRCUIT_FROM_START = 1.5;
 /** Half the width of its line, and where the two sensors sit under the robot. */
 const LINE_HALF_WIDTH = 0.08;
 const SENSORS_AHEAD = 0.3;
@@ -139,7 +146,8 @@ export class Simulator extends EventTarget {
     if (shown === Boolean(this.circuit)) return;
     // The boxes of the mat would be in the robot's way: they are put aside meanwhile.
     [this.obstacles, this.#boxesAside] = shown ? [new Set(), this.obstacles] : [this.#boxesAside, null];
-    this.circuit = shown ? CIRCUIT : null;
+    const { x, y } = this.world.start;
+    this.circuit = shown ? { x: x + CIRCUIT_FROM_START, y: y - CIRCUIT_FROM_START, radius: Math.hypot(CIRCUIT_FROM_START, CIRCUIT_FROM_START) } : null;
     this.dispatchEvent(new Event('world'));
     this.reset();
     if (shown) this.pose.heading = CIRCUIT_HEADING;
