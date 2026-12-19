@@ -270,7 +270,7 @@ export const T = {
     /** What the two sensors under the robot see, by the number they answer. */
     lineSeen: ['os dois veem preto', 'só o esquerdo vê preto', 'só o direito vê preto', 'nenhum vê preto'],
     cm: (cm) => `${cm.toFixed(1).replace('.', ',')} cm`,
-    degrees: (degrees) => `${degrees.toFixed(1).replace('.', ',')}°`,
+    degrees: (degrees) => `${(Math.round(degrees * 10) / 10 || 0).toFixed(1).replace('.', ',')}°`, // never «-0,0»
     nothingInSight: 'nada',
     pressed: 'carregado',
     released: 'solto',
@@ -406,7 +406,7 @@ export const T = {
     turnsDone: (quarterMs, spinMs) => `Feito! Um quarto de volta leva agora ${seconds(quarterMs)} e cada rodadela do radar ${seconds(spinMs)}, para dar uma volta em 12.`,
     turnsChecked: (degrees) => `Na última medida, quatro quartos de volta deram ${degrees}°.`,
     gyroIntro:
-      'Com o giroscópio ligado, o mBot afina as voltas sem precisar de coisas à volta: roda para a direita e para a esquerda, mede cada volta e acerta os dois tempos. Demora uns vinte segundos. Com giroscópio as voltas já são medidas; estes tempos servem para o robô do ecrã o acompanhar e para os dias em que o sensor não estiver ligado.',
+      'Com o giroscópio ligado, o mBot afina as voltas sem precisar de coisas à volta: roda para a direita e para a esquerda, mede cada volta e acerta os dois tempos. Demora poucos segundos. Com giroscópio as voltas já são medidas; estes tempos servem para o robô do ecrã o acompanhar e para os dias em que o sensor não estiver ligado.',
     fitGyro: 'Afinar as voltas com o giroscópio',
     gyroMissing: 'O mBot não tem um giroscópio pronto. Ligue o sensor à porta 1 ou 4 e deixe o robô parado pouco mais de um segundo.',
     gyroMeasuring: 'A rodar e a medir… Não mexa no robô.',
