@@ -233,6 +233,25 @@
   font-weight: 700;
 }
 
+/* The gyro's angle: a dial whose needle points where the robot turned to */
+.compass {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+
+.compass circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  opacity: 0.35;
+}
+
+.compass-needle {
+  fill: var(--stop);
+  transition: transform 0.25s;
+}
+
 .map-status:empty {
   display: none;
 }

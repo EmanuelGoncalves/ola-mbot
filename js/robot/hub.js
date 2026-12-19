@@ -68,8 +68,19 @@ export class RobotHub {
     return this.#both((robot) => robot.turn(quarters, signal));
   }
 
-  rotate(degrees, ms, signal) {
-    return this.#both((robot) => robot.rotate(degrees, ms, signal));
+  /**
+   * Spins both robots by `degrees`: the real one by its gyro, or during `ms` when it has none.
+   * Resolves with the degrees the gyro counted, if it did.
+   */
+  async rotate(degrees, ms, signal) {
+    let turned;
+    const real = this.#real(async (robot) => {
+      const measured = await robot.turnBy(degrees, signal);
+      if (measured === null) await robot.rotate(degrees, ms, signal);
+      else turned = measured;
+    });
+    await Promise.all([this.#simulator.rotate(degrees, ms, signal), real]);
+    return turned;
   }
 
   /**

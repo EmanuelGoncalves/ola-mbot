@@ -48,6 +48,13 @@ test('radar: a turn stops twelve times and ends facing the way it started', asyn
   equal(Math.round(robot.pose.heading) % 360, 0);
 });
 
+test('radar: a robot that measures its spins is believed about where each look was taken', async () => {
+  const turned = [28, 33, 29];
+  const robot = { range: async () => 2, rotate: async () => turned.shift() };
+  const seen = await sweep(robot, { stops: 4, stepMs: 1, wait: noWait });
+  equal(seen.map((reading) => reading.degrees), [0, 28, 61, 90]);
+});
+
 test('radar: a turn finds the boxes around the robot', async () => {
   const boxes = [[1, 2], [3, 4], [0, 4]];
   const robot = simulator({ obstacles: boxes });

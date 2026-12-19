@@ -1,8 +1,8 @@
-import { el } from '../dom.js';
+import { el, svg } from '../dom.js';
 import { JINGLES, playJingle } from '../jingles.js';
 import { MY_SHOW_ID, playShow, showById, SHOWS } from '../light-shows.js';
 import { followLine, Line } from '../robot/line-follower.js';
-import { OUT_OF_SIGHT_CM } from '../robot/mbot.js';
+import { OUT_OF_SIGHT_CM, turnBetween } from '../robot/mbot.js';
 import { COLORS, NOTES } from '../robot/palette.js';
 import { distinct, locate, sweep, sweepUntilRepeat } from '../robot/radar.js';
 import { saveTuning, squareOf, TUNING_LIMITS } from '../robot/tuning.js';
@@ -22,6 +22,7 @@ const SPEEDS = [
 const TURN_FACTOR = 0.7;
 const PIANO_NOTE_MS = 300;
 const EYES_POLL_MS = 200;
+const COMPASS_POLL_MS = 300;
 /** Following a line is steadier at less than the full driving speed, and never slower than the motors can turn. */
 const LINE_SPEED = 0.7;
 const SLOWEST_LINE_SPEED = 80;
@@ -73,6 +74,22 @@ export class DriveView {
   #blocked = false;
   #eyesButton = el('button', { class: 'button', type: 'button', onClick: () => this.#setEyes(!this.#eyesOn) }, '👀 ', T.drive.eyesToggle);
   #eyesStatus = el('p', { class: 'hint eyes-status' });
+  /** The compass: how far the real robot has turned since it was set to zero, by its gyro. */
+  #compassZero = null;
+  #compassNeedle = svg('path', { class: 'compass-needle', d: 'M0,-15 L5,6 L0,2 L-5,6 Z' });
+  #compassStatus = el('p', { class: 'hint eyes-status' });
+  #compass = el(
+    'div',
+    { class: 'drive-group', hidden: true },
+    el('h3', { text: T.drive.compass }),
+    el(
+      'div',
+      { class: 'row' },
+      svg('svg', { class: 'compass', viewBox: '-20 -20 40 40', 'aria-hidden': 'true' }, svg('circle', { r: 18 }), this.#compassNeedle),
+      this.#compassStatus,
+      el('button', { class: 'button', type: 'button', onClick: () => (this.#compassZero = null) }, T.drive.compassZero),
+    ),
+  );
   /** The radar turn in progress, if any. */
   #scan = null;
   /** Settles when the radar turn in progress, if any, is over. */
@@ -126,6 +143,7 @@ export class DriveView {
           el('div', { class: 'pad' }, DIRECTIONS.map((direction) => this.#arrow(direction)), el('div', { class: 'pad-centre' }, portrait.element)),
           this.#speedChooser(),
           el('div', { class: 'drive-group' }, el('h3', { text: T.drive.eyes }), el('div', { class: 'row' }, this.#eyesButton, this.#eyesStatus)),
+          this.#compass,
         ),
         part(
           'alone',
@@ -227,6 +245,7 @@ export class DriveView {
       this.#applyDrive();
     });
     this.#setEyes(this.#eyesOn);
+    this.#watchCompass();
     this.#showScanning(false);
     this.#showFollowing(false);
     this.showScale();
@@ -334,6 +353,8 @@ export class DriveView {
       await this.#lineDone.catch(() => {}); // line following that was on lets go of the robot first
       scan.signal.throwIfAborted();
       const real = this.#hub.connected;
+      // With a gyro the real robot measures its turn, as the one on screen does: once round is enough.
+      const gyro = real && (await this.#hub.real.findGyro());
       if (real) this.#onFreePlay(); // the mat is about to change
       const pose = { ...this.#simulator.pose };
       this.#simulator.showSightings([]);
@@ -341,8 +362,8 @@ export class DriveView {
       const sighting = (reading) => ({ from: pose, to: locate(pose, reading).spot });
       this.#mapStatus.textContent = T.drive.mapScanning(0, scanStops);
       this.#hub.focus(true);
-      if (!real) {
-        await sweep(this.#hub, {
+      if (!real || gyro) {
+        const seen = await sweep(this.#hub, {
           stops: scanStops,
           stepMs: scanStepMs,
           signal: scan.signal,
@@ -351,7 +372,8 @@ export class DriveView {
             if (reading.range !== null) this.#simulator.showSightings([...this.#simulator.sightings, sighting(reading)]);
           },
         });
-        this.#mapStatus.textContent = T.drive.mapOnScreen;
+        if (gyro && this.#hub.connected) this.#simulator.setBoxes(distinct(seen).map((reading) => locate(pose, reading).cell));
+        this.#mapStatus.textContent = !gyro ? T.drive.mapOnScreen : this.#hub.connected ? `${T.drive.mapFound(this.#simulator.boxes.length)} ${T.drive.mapByGyro}` : T.drive.mapStopped;
         return;
       }
       // The real robot cannot measure its turn: it goes on past a full one, and finds where the turn ended by what it saw.
@@ -586,6 +608,26 @@ export class DriveView {
       await sleep(EYES_POLL_MS);
     }
     this.#eyesWatching = false;
+  }
+
+  /** Shows the gyro's angle a few times a second, while a real robot has one and nothing else is using the robot. */
+  async #watchCompass() {
+    for (;;) {
+      const showing = !document.hidden && !this.element.closest('[hidden]');
+      const busy = this.#scan || this.#line || this.#explore.exploring;
+      const real = this.#hub.real;
+      if (showing && !busy) this.#showBearing(real ? await real.readBearing().catch(() => null) : null);
+      await sleep(COMPASS_POLL_MS);
+    }
+  }
+
+  #showBearing(bearing) {
+    this.#compass.hidden = bearing === null;
+    if (bearing === null) return;
+    this.#compassZero ??= bearing;
+    const turned = Math.round(turnBetween(this.#compassZero, bearing));
+    this.#compassNeedle.setAttribute('transform', `rotate(${turned})`);
+    this.#compassStatus.textContent = T.drive.compassTurned(turned);
   }
 
   /** Shows what the eyes see and brakes or lets go as it changes. */

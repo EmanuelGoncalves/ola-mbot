@@ -114,8 +114,21 @@ its distance sensor:
 With Makeblock's *Me 3-Axis Accelerometer and Gyro Sensor* plugged into any free
 port, lying flat, a turn no longer depends on a time: the robot spins until the
 gyro has counted almost the angle, comes to rest, and puts right what is missing
-or too much with short pushes. On a real mBot turns of 22.5° and 45° ended
-within 2° of what was asked.
+or too much with short pushes. On a real mBot quarter and half turns ended
+within 2° of what was asked. A short turn can miss by more (up to 4.5° in a
+spin of 30°), so what one turn misses the next makes up for: twelve spins of
+30° added up to 358.6°.
+
+The gyro is used wherever the robot turns by itself:
+
+- **Programs and maps**: every quarter turn is measured.
+- **Conduzir**: a compass shows how far the robot has turned since it was set
+  to zero.
+- **Mapa da sala**: the radar goes round once, in measured spins, and each look
+  is drawn at the angle the robot really reached. It no longer needs to go on
+  past a full turn to find where the turn ended.
+- **Explorar**: the short spins and the quarter turns are measured, a step that
+  swerved is noticed, and the map shows the way the robot really faces.
 
 The factory firmware knows the gyro's question but has the answer commented
 out, so the robot needs the factory firmware with the gyro switched on. It is
@@ -187,7 +200,8 @@ one is kept for next time and for exploring. With nothing to recognise around
 it, or with somebody walking by, the robot says the map may be off. It stays a
 coarse map: the cone is about 30° wide, and a smooth wall seen at a slant sends
 no echo back. Without a robot connected, the radar only draws what the robot on
-screen sees.
+screen sees. A robot with a gyro skips all of this: it measures each spin, goes
+round once, and its looks are drawn at the angles it really reached.
 
 </details>
 

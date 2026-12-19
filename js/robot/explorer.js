@@ -1,5 +1,5 @@
 import { sleep } from '../timing.js';
-import { EYES_AHEAD_CM, OUT_OF_SIGHT_CM } from './mbot.js';
+import { EYES_AHEAD_CM, OUT_OF_SIGHT_CM, turnBetween } from './mbot.js';
 import { measure } from './radar.js';
 
 /** How wide a doorway is, in cm. */
@@ -46,7 +46,9 @@ const SETTLE_MS = 200;
  *
  * `body` is what it drives: `range()` in cm from the robot's centre (or null), `spin(±1)` for a
  * short turn of `spinDegrees`, `quarter(±1)` for a quarter turn (+ is to the right) and
- * `forward(cm, signal, bend)`, which may turn `bend` degrees to the right on the way.
+ * `forward(cm, signal, bend)`, which may turn `bend` degrees to the right on the way. A body
+ * that can measure its turns resolves each of the three with the degrees it really turned, and
+ * the robot then knows which way it faces instead of counting on its turns.
  * `stepCm` is the length of one step.
  *
  * `onEvent` hears `phase`, `pose` (where the robot thinks it is: cm from its start, heading in
@@ -319,24 +321,24 @@ export class Explorer {
   async #forward(cm, bend = 0) {
     if (cm === 0) return;
     this.#signal?.throwIfAborted();
-    await this.#body.forward(cm, this.#signal, bend);
-    const turn = ((this.pose.heading + bend / 2) * Math.PI) / 180;
-    this.#moved({ x: this.pose.x + Math.sin(turn) * cm, y: this.pose.y + Math.cos(turn) * cm, heading: this.pose.heading + bend });
+    const turned = (await this.#body.forward(cm, this.#signal, bend)) ?? bend;
+    const turn = ((this.pose.heading + turned / 2) * Math.PI) / 180;
+    this.#moved({ x: this.pose.x + Math.sin(turn) * cm, y: this.pose.y + Math.cos(turn) * cm, heading: this.pose.heading + turned });
   }
 
   /** `count` short spins, to the right when positive. */
   async #spin(count) {
     for (let spin = 0; spin < Math.abs(count); spin++) {
       this.#signal?.throwIfAborted();
-      await this.#body.spin(Math.sign(count), this.#signal);
-      this.#moved({ heading: this.pose.heading + Math.sign(count) * this.#body.spinDegrees });
+      const turned = (await this.#body.spin(Math.sign(count), this.#signal)) ?? Math.sign(count) * this.#body.spinDegrees;
+      this.#moved({ heading: this.pose.heading + turned });
     }
   }
 
   async #quarter(direction) {
     this.#signal?.throwIfAborted();
-    await this.#body.quarter(direction, this.#signal);
-    this.#moved({ heading: this.pose.heading + 90 * direction });
+    const turned = (await this.#body.quarter(direction, this.#signal)) ?? 90 * direction;
+    this.#moved({ heading: this.pose.heading + turned });
   }
 
   #moved(change) {
@@ -367,9 +369,14 @@ export class Explorer {
   }
 }
 
-/** The real mBot as a body for the Explorer; `tuning` gives its timed step, turns and radar spins. */
+/**
+ * The real mBot as a body for the Explorer; `tuning` gives its timed step, turns and radar
+ * spins. With a gyro the turns are measured, and so is how far a step swerved.
+ */
 export function realBody(mbot, tuning) {
   const settle = (signal) => sleep(SETTLE_MS, signal);
+  /** `undefined`, not null, is what tells the Explorer that a turn was not measured. */
+  const measured = (turned) => turned ?? undefined;
   return {
     get spinDegrees() {
       return 360 / tuning.scanStops;
@@ -379,16 +386,22 @@ export function realBody(mbot, tuning) {
       return cm > 0 && cm < OUT_OF_SIGHT_CM ? cm + EYES_AHEAD_CM : null;
     },
     async spin(direction, signal) {
-      await mbot.rotate(direction, tuning.scanStepMs, signal);
+      const turned = await mbot.turnBy(direction * this.spinDegrees, signal);
+      if (turned === null) await mbot.rotate(direction, tuning.scanStepMs, signal);
       await settle(signal);
+      return measured(turned);
     },
     async quarter(direction, signal) {
-      await mbot.spin(direction, signal); // the explorer reckons from the axle, where the robot turns
+      const turned = await mbot.spin(direction, signal); // the explorer reckons from the axle, where the robot turns
       await settle(signal);
+      return measured(turned);
     },
     async forward(cm, signal, bend = 0) {
+      const before = await mbot.readBearing();
       await mbot.move(cm / tuning.cellCm, signal, bend);
       await settle(signal);
+      const after = before === null ? null : await mbot.readBearing();
+      return after === null ? undefined : turnBetween(before, after);
     },
   };
 }

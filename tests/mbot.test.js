@@ -1,4 +1,4 @@
-import { MBot, noteLength } from '../js/robot/mbot.js';
+import { MBot, noteLength, turnBetween } from '../js/robot/mbot.js';
 import { RobotHub } from '../js/robot/hub.js';
 import { gyroRequest, headingRequest, lightsPacket, resetPacket, tonePacket, wheelsPacket } from '../js/robot/protocol.js';
 import { DEFAULT_TUNING, driveTime, turnTime } from '../js/robot/tuning.js';
@@ -326,6 +326,45 @@ test('mbot: a gyro plugged in after the robot was connected is used at the next 
   await mbot.spin(1);
   equal(mbot.gyro, true);
   near(turned(), 90, 4, 'a quarter turn');
+});
+
+test('mbot: a measured turn tells how far it went, and turns in a row add up to what was asked', async () => {
+  const { mbot, turned } = gyroRobot();
+  await mbot.findGyro();
+  near(await mbot.turnBy(30), 30, 3, 'what the first turn says it turned');
+  for (let spin = 1; spin < 4; spin++) await mbot.turnBy(30);
+  near(turned(), 120, 3, 'four spins of 30°');
+});
+
+test('mbot: without a gyro, a measured turn does not move the robot and there is no bearing', async () => {
+  const { link, mbot } = robot();
+  equal(await mbot.turnBy(30), null);
+  equal(await mbot.readBearing(), null);
+  equal(link.sent, []);
+});
+
+test('mbot: the bearing grows to the right, whichever way up the sensor is', async () => {
+  const { mbot } = gyroRobot({ way: -1 });
+  await mbot.findGyro();
+  await mbot.spin(1); // the first turn shows which way up it is
+  const before = await mbot.readBearing();
+  await mbot.spin(1);
+  near(turnBetween(before, await mbot.readBearing()), 90, 4, 'a quarter turn to the right');
+});
+
+test('hub: a spin of both robots is measured by the real one when it has a gyro, and timed when it has none', async () => {
+  const calls = [];
+  let gyro = true;
+  const hub = new RobotHub({ rotate: async (degrees, ms) => calls.push(['screen', degrees, ms]) }, {});
+  hub.attach({
+    focus() {},
+    turnBy: async (degrees) => (gyro ? calls.push(['measured', degrees]) && degrees : null),
+    rotate: async (degrees, ms) => calls.push(['timed', degrees, ms]),
+  });
+  equal(await hub.rotate(30, 190), 30, 'the measured spin says how far it went:');
+  gyro = false;
+  equal(await hub.rotate(30, 190), undefined, 'the timed one does not:');
+  equal(calls, [['measured', 30], ['screen', 30, 190], ['screen', 30, 190], ['timed', 30, 190]]);
 });
 
 test('mbot: a firmware that does not know the gyro is not asked again at every turn', async () => {

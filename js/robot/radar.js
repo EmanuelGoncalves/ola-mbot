@@ -57,17 +57,19 @@ export async function measure(robot, { signal, wait = sleep, readings = READINGS
 /**
  * Turns `robot` (see RobotHub) once around in `stops` short spins of `stepMs`, measuring at every stop.
  * Returns `[{ degrees, range }]`: the angle from where it started and the distance in squares, or null.
+ * A robot that measures its spins says how far each one went, and the angles are those.
  */
 export async function sweep(robot, { stops, stepMs, signal, onStop = () => {}, wait = sleep } = {}) {
   const step = 360 / stops;
   const seen = [];
+  let degrees = 0;
   for (let stop = 0; stop < stops; stop++) {
     signal?.throwIfAborted();
     await wait(SETTLE_MS, signal);
-    const reading = { degrees: stop * step, range: await measure(robot, { signal, wait }) };
+    const reading = { degrees, range: await measure(robot, { signal, wait }) };
     seen.push(reading);
     onStop(reading);
-    await robot.rotate(step, stepMs, signal); // the last spin brings it back to where it started
+    degrees += (await robot.rotate(step, stepMs, signal)) ?? step; // the last spin brings it back to where it started
   }
   return seen;
 }

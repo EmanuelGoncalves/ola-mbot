@@ -50,9 +50,11 @@ const GYRO_FIXES = 3;
 const GYRO_COAST_DEGREES = 12;
 /** A gyro that stops answering must not keep the robot spinning: the wheels stop after this many times the timed turn. */
 const GYRO_PATIENCE = 1.3;
+/** What a measured turn missed is made up for by the next one, unless it is more than this: then the gyro is not to be believed. */
+const GYRO_MOST_OWED = 45;
 
 /** The shortest way from one heading to another, in degrees: −180 to 180. */
-const turnBetween = (from, to) => ((((to - from + 180) % 360) + 360) % 360) - 180;
+export const turnBetween = (from, to) => ((((to - from + 180) % 360) + 360) % 360) - 180;
 
 /** A waiting note goes this much later than the other waiting packets, which it would otherwise keep waiting. */
 const NOTE_GOES_LAST_MS = 20;
@@ -78,6 +80,8 @@ export class MBot {
   /** 1 when the gyro counts a turn to the right as positive, −1 when it is mounted the other way up, 0 until a turn showed which. */
   #gyroWay = 0;
   #coast = GYRO_COAST_DEGREES;
+  /** Degrees the last measured turn fell short (or, negative, went too far). Driving forgets it. */
+  #owed = 0;
 
   constructor(link, tuning) {
     this.#link = link;
@@ -87,6 +91,7 @@ export class MBot {
 
   /** Wheel speeds from −255 to 255; positive is forwards. */
   drive(left, right) {
+    this.#owed = 0;
     const { flipDrive, flipTurn } = this.#tuning;
     const ahead = ((left + right) / 2) * (flipDrive ? -1 : 1);
     const spin = ((left - right) / 2) * (flipTurn ? -1 : 1);
@@ -132,12 +137,31 @@ export class MBot {
 
   /**
    * Quarter turns around the wheel axle, without minding where the body ends. With a gyro the
-   * turn is measured; without one it is timed.
+   * turn is measured, and this resolves with the degrees it counted; without one it is timed.
    */
   async spin(quarters, signal) {
+    const turned = await this.turnBy(quarters * 90, signal);
+    if (turned === null) await this.rotate(quarters, turnTime(this.#tuning, Math.abs(quarters)), signal);
+    return turned;
+  }
+
+  /**
+   * Turns `degrees` to the right (to the left when negative) by the gyro, and resolves with how
+   * far the robot really turned. What one turn misses the next makes up for, unless the robot
+   * drove in between: turns in a row add up to what was asked. Resolves with null, without
+   * moving, when no gyro is ready.
+   */
+  async turnBy(degrees, signal) {
     // The sensor may have been plugged in, or have come to rest, since the last look.
-    if (this.#gyroFirmware && (await this.findGyro()) && (await this.#spinTo(quarters * 90, signal))) return;
-    await this.rotate(quarters, turnTime(this.#tuning, Math.abs(quarters)), signal);
+    if (!this.#gyroFirmware || !(await this.findGyro())) return null;
+    const want = degrees + this.#owed;
+    if (Math.abs(want) <= GYRO_CLOSE_DEGREES) {
+      this.#owed = want;
+      return 0;
+    }
+    const turned = await this.#spinTo(want, signal);
+    if (turned !== null && Math.abs(want - turned) <= GYRO_MOST_OWED) this.#owed = want - turned;
+    return turned;
   }
 
   /**
@@ -157,15 +181,26 @@ export class MBot {
   }
 
   /**
+   * How far the robot has turned to the right, in degrees from −180 to 180, by the gyro; null
+   * without one. Until a measured turn has shown which way up the sensor is mounted, it is taken
+   * to count turns to the right as positive.
+   */
+  async readBearing() {
+    const heading = this.gyro ? await this.readHeading() : null;
+    return heading === null ? null : heading * (this.#gyroWay || 1);
+  }
+
+  /**
    * Turns `degrees` to the right (to the left when negative) by what the gyro sees: spins until
    * just short of the angle, lets the robot come to rest, and puts right what is missing or too
-   * much with short pushes. Resolves with false, without moving, when the gyro does not answer.
+   * much with short pushes. Resolves with the degrees really turned, or with null, without
+   * moving, when the gyro does not answer.
    */
   async #spinTo(degrees, signal) {
     const [way, want] = [Math.sign(degrees), Math.abs(degrees)];
     const { speed, quarterTurnMs } = this.#tuning;
     let heading = await this.readHeading();
-    if (heading === null) return false;
+    if (heading === null) return null;
     /** What the gyro has counted since the start, its own way round. */
     let counted = 0;
     /** Degrees turned the way that was asked. Until a turn has shown which way up the sensor is, any turning counts. */
@@ -220,7 +255,7 @@ export class MBot {
       [pushed, from] = [lost + Math.abs(missing) / rate, turned()];
       await push(Math.sign(missing), pushed);
     }
-    return true;
+    return way * turned();
   }
 
   /** Spins on the spot during `ms`, clockwise when `degrees` is positive. The mBot cannot measure the angle. */

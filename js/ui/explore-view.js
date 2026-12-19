@@ -86,6 +86,7 @@ export class ExploreView {
     this.#clearMap(real ? [] : wallsAround(ROOMS[this.#room]));
     this.#hub.focus(true);
     try {
+      if (real) this.#roomNote.textContent = (await real.findGyro()) ? T.explore.withGyro : T.explore.withoutGyro;
       const explorer = new Explorer(body, {
         stepCm: this.#tuning.cellCm,
         signal: run.signal,

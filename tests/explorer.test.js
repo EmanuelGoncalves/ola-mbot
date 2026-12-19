@@ -86,16 +86,38 @@ test('explorer: the real mBot is driven in its own steps, turns and radar spins'
   const mbot = {
     readDistance: async () => 25,
     move: async (steps, signal, bend) => calls.push(['move', steps, bend]),
-    spin: async (quarters) => calls.push(['spin', quarters]),
+    spin: async (quarters) => (calls.push(['spin', quarters]), null),
     rotate: async (direction, ms) => calls.push(['rotate', direction, ms]),
+    turnBy: async () => null,
+    readBearing: async () => null,
   };
   const body = realBody(mbot, { cellCm: 20, scanStepMs: 1, scanStops: 18 });
   equal(body.spinDegrees, 20);
   equal(await body.range(), 35, 'the eyes are 10 cm ahead of the middle of the robot:');
-  await body.forward(30, undefined, 8);
-  await body.quarter(-1);
-  await body.spin(1);
+  const turned = [await body.forward(30, undefined, 8), await body.quarter(-1), await body.spin(1)];
+  equal(turned, [undefined, undefined, undefined], 'without a gyro nothing is measured:');
   equal(calls, [['move', 1.5, 8], ['spin', -1], ['rotate', 1, 1]], 'a quarter turn of the explorer is around the axle:');
   mbot.readDistance = async () => 400;
   equal(await body.range(), null, 'nothing in sight:');
+});
+
+test('explorer: a real mBot with a gyro says how far each move really turned it', async () => {
+  const bearings = [10, 13];
+  const mbot = {
+    move: async () => {},
+    spin: async (quarters) => 88 * quarters,
+    turnBy: async (degrees) => degrees - 1,
+    rotate: async () => ok(false, 'a measured spin was timed as well'),
+    readBearing: async () => bearings.shift(),
+  };
+  const body = realBody(mbot, { cellCm: 20, scanStepMs: 1, scanStops: 12 });
+  equal([await body.spin(-1), await body.quarter(1), await body.forward(20)], [-31, 88, 3]);
+});
+
+test('explorer: it knows which way it faces from the turns its body measured, not from the ones it asked for', async () => {
+  const body = { spinDegrees: 30, range: async () => null, spin: async (direction) => 25 * direction, quarter: async () => {}, forward: async () => {} };
+  const poses = [];
+  const explorer = new Explorer(body, { stepCm: 20, wait: noWait, onEvent: (event) => event.type === 'pose' && poses.push(event.pose) });
+  equal(await explorer.run(), { found: false, reason: 'lost' });
+  equal(poses[11].heading, 300, 'after looking all around once, in twelve spins that each fell 5° short:');
 });

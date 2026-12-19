@@ -65,6 +65,26 @@ test('ui: Conduzir shows one of its four parts at a time', () => {
   equal(modes.map((mode) => mode.getAttribute('aria-pressed')), ['true', 'false', 'false', 'false']);
 });
 
+test('ui: Conduzir shows how far a real robot with a gyro has turned, and nothing without one', async () => {
+  const { tuning, simulator, hub } = parts();
+  const view = new DriveView({ hub, simulator, tuning, onFreePlay: nothing }).element;
+  const compass = view.querySelector('.compass').closest('.drive-group');
+  equal(compass.hidden, true, 'with no robot:');
+  let bearing = 170;
+  hub.attach({ focus() {}, readBearing: async () => bearing });
+  await tick(400);
+  ok(compass.textContent.includes('Virado para onde começou'), compass.textContent);
+  bearing = -100; // on round to the right, past the back
+  await tick(400);
+  ok(compass.textContent.includes('Rodou 90° para a direita'), compass.textContent);
+  buttonNamed(compass, 'Pôr a zero').click();
+  await tick(400);
+  ok(compass.textContent.includes('Virado para onde começou'), compass.textContent);
+  hub.detach();
+  await tick(400);
+  equal(compass.hidden, true, 'when the robot went away:');
+});
+
 test('ui: a light show goes on between the parts of Conduzir, and ends with exploring', async () => {
   const { tuning, simulator, hub } = parts();
   const drive = new DriveView({ hub, simulator, tuning, onFreePlay: nothing });
