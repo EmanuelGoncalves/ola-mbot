@@ -1,5 +1,5 @@
 import { animate, nextFrame } from '../timing.js';
-import { squareOf } from './tuning.js';
+import { squareOf, WHEELIE_SQUARES } from './tuning.js';
 
 /** The mat of the lessons, missions and exercises: a grid of cells. Heading is in degrees, 0 pointing up, growing clockwise. */
 export const WORLD = Object.freeze({
@@ -48,7 +48,7 @@ const BRISK = { stepMs: 600, quarterTurnMs: 420 };
  * The robot on screen. It follows the same commands as the real mBot.
  * Events: `change` (pose, lights or trail), `world` (size, boxes, star or signs), `things` (what
  * lies where), `thing` (detail `{ what, thing }`: it took, left or could not take something),
- * `mishap`, `sightings`, `bump`, `note`.
+ * `mishap`, `sightings`, `bump`, `note`, `wheelie`.
  */
 export class Simulator extends EventTarget {
   /** The size of the mat and where the robot starts. A printed map also has its `map` id. */
@@ -233,6 +233,13 @@ export class Simulator extends EventTarget {
     for (let i = 0; i < Math.abs(steps); i++) {
       await this.#step(Math.sign(steps), signal);
     }
+  }
+
+  /** A wheelie, as far as a drawing can: back, a `wheelie` event where the real robot rears up, and forward again. */
+  async wheelie(signal) {
+    await this.move(-WHEELIE_SQUARES, signal);
+    this.dispatchEvent(new Event('wheelie'));
+    await this.move(WHEELIE_SQUARES, signal);
   }
 
   turn(quarters, signal) {

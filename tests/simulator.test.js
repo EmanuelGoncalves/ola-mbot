@@ -121,3 +121,12 @@ for (const mission of MISSIONS) {
     ok(!mission.check([], robot), 'the check passed with no blocks');
   });
 }
+
+test('simulator: a wheelie goes back two squares, rears up and comes back', async () => {
+  const robot = simulator({ start: { x: 3, y: 2, heading: 0 } });
+  let rearedAt = null;
+  robot.addEventListener('wheelie', () => (rearedAt = [robot.cell.x, robot.cell.y]));
+  await robot.wheelie();
+  equal(rearedAt, [3, 4]);
+  equal([robot.cell.x, robot.cell.y], [3, 2]);
+});

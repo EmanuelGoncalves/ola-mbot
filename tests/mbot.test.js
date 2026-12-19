@@ -3,6 +3,7 @@ import { fitSpin } from '../js/robot/gyro-tuning.js';
 import { RobotHub } from '../js/robot/hub.js';
 import { gyroRequest, headingRequest, leanRequest, lightsPacket, resetPacket, tonePacket, wheelsPacket } from '../js/robot/protocol.js';
 import { DEFAULT_TUNING, driveTime, turnTime } from '../js/robot/tuning.js';
+import { NEIGH, wheelie } from '../js/wheelie.js';
 import { equal, ok, test } from './harness.js';
 
 /** A link that only writes down the packets it is asked to send. */
@@ -471,4 +472,31 @@ test('gyro tuning: a timed spin is corrected until the gyro sees the angle that 
 test('gyro tuning: a robot that does not turn, or a gyro that stops answering, is not believed', async () => {
   equal(await fitSpin({ measureSpin: async () => 4 }, { ms: 460, degrees: 90 }), null);
   equal(await fitSpin({ measureSpin: async () => null }, { ms: 460, degrees: 90 }), null);
+});
+
+test('mbot: a wheelie runs back at full power, shoots forward at once and stops', async () => {
+  const { link, mbot } = robot({ stepMs: 30 });
+  const started = performance.now();
+  await mbot.wheelie();
+  equal(link.sent, [[...wheelsPacket(-255, -255)], [...wheelsPacket(255, 255)], [...wheelsPacket(0, 0)]]);
+  ok(performance.now() - started < 200, 'at full power two squares take less time than two steps');
+});
+
+test('mbot: a wheelie that is stopped half-way leaves the wheels still', async () => {
+  const { link, mbot } = robot();
+  const stop = new AbortController();
+  const done = mbot.wheelie(stop.signal).catch((error) => error.name);
+  setTimeout(() => stop.abort(), 20);
+  equal(await done, 'AbortError');
+  equal(link.sent, [[...wheelsPacket(-255, -255)], [...wheelsPacket(0, 0)]]);
+});
+
+test('wheelie: the robot does its wheelie and then neighs, from a squeal down to a low note', async () => {
+  const did = [];
+  const fake = { wheelie: async () => did.push('wheelie'), playTone: async (hz, ms) => did.push([hz, ms]) };
+  await wheelie(fake);
+  equal(did, ['wheelie', ...NEIGH]);
+  const pitches = NEIGH.map(([hz]) => hz);
+  ok(Math.max(...pitches) === pitches[2] && pitches.at(-1) === Math.min(...pitches), 'the neigh climbs first and ends at its lowest');
+  ok(NEIGH.every(([hz, ms]) => hz >= 50 && hz <= 5000 && ms >= 60), 'every note is one the buzzer can play');
 });

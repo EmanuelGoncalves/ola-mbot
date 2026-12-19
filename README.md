@@ -385,6 +385,7 @@ js/school.js          the school exercises, by subject, year and level
 js/maps.js            the printed maps, square by square, and their missions
 js/jingles.js         short tunes and sirens for the buzzer (also the «Tocar a música» block), and their player
 js/shortcuts.js       the keyboard shortcuts
+js/wheelie.js         the space bar's secret, in no list: a wheelie and a horse's neigh
 js/light-shows.js     colour sequences for the two lights (also the «Espetáculo de luzes» block), the child's own show, and their player
 js/remote-guide.js    what each remote button does
 js/parents-guide.js   the help of the Pais tab

@@ -25,5 +25,8 @@ export const PROGRAM_KEYS = { run: 'Enter', remove: ['Backspace', 'Delete'], hom
 /** The keys that work on every tab. Digits 1 to 9 open the tabs, in their order. */
 export const GLOBAL_KEYS = { help: '?', stop: 'Escape', sound: 's', connect: 'b' };
 
+/** A key that is in no list: the space bar makes the robot do a wheelie and neigh. */
+export const SECRET_KEY = ' ';
+
 /** A key as the tables above name it: letters in lower case, whatever Shift or Caps Lock say. */
 export const keyOf = (event) => (event.key.length === 1 ? event.key.toLowerCase() : event.key);

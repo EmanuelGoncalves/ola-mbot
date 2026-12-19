@@ -1,6 +1,6 @@
 import { el } from '../dom.js';
 import { BLOCKS } from '../program/blocks.js';
-import { BLOCK_KEYS, GLOBAL_KEYS, keyOf, PROGRAM_KEYS } from '../shortcuts.js';
+import { BLOCK_KEYS, GLOBAL_KEYS, keyOf, PROGRAM_KEYS, SECRET_KEY } from '../shortcuts.js';
 import { T } from '../texts.js';
 
 const key = (cap) => el('kbd', { text: cap });
@@ -8,7 +8,8 @@ const key = (cap) => el('kbd', { text: cap });
 /**
  * The keyboard shortcuts: the button of the top bar, the list it opens, and what each key does.
  * `tabs` are the tabs in order (`{ id, label }`); `actions` are `showTab(id)`, `currentTab()`,
- * `stopAll()`, `toggleSound()`, `connect()` and `programKey(event)`, the keys of the Programar tab.
+ * `stopAll()`, `toggleSound()`, `connect()`, `programKey(event)`, the keys of the Programar tab,
+ * and `secret()`, which is in no list.
  */
 export class Shortcuts {
   #tabs;
@@ -52,13 +53,15 @@ export class Shortcuts {
     }
     // A dialog has the keyboard to itself; Esc closes it by itself.
     if (event.repeat || document.querySelector('dialog[open]') || this.dialog.open) return false;
-    const { showTab, currentTab, stopAll, toggleSound, connect, programKey } = this.#actions;
+    const { showTab, currentTab, stopAll, toggleSound, connect, programKey, secret } = this.#actions;
     const tab = /^[1-9]$/.test(pressed) ? this.#tabs[Number(pressed) - 1] : null;
     const action = tab ? () => showTab(tab.id) : { [GLOBAL_KEYS.stop]: stopAll, [GLOBAL_KEYS.sound]: toggleSound, [GLOBAL_KEYS.connect]: connect }[pressed];
     if (action) {
       action();
       return true;
     }
+    // The space bar on a button that has the keyboard presses that button, as everywhere.
+    if (pressed === SECRET_KEY) return !event.target.closest?.('button, a, summary, [role="log"]') && (secret?.(), true);
     // Enter on a button that has the keyboard presses that button, as everywhere.
     if (pressed === PROGRAM_KEYS.run && event.target.closest?.('button, a, summary')) return false;
     if (event.shiftKey && pressed.startsWith('Arrow')) return false; // Shift and an arrow drive the robot

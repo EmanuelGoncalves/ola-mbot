@@ -72,6 +72,7 @@ export class StageView {
     simulator.addEventListener('sightings', () => this.#drawSightings());
     simulator.addEventListener('bump', () => this.#popup('💥'));
     simulator.addEventListener('note', () => this.#popup('🎵'));
+    simulator.addEventListener('wheelie', () => this.#popup('🐴'));
     this.#drawWorld();
     this.#drawRobot();
   }

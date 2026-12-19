@@ -32,6 +32,10 @@ export const TUNING_LIMITS = Object.freeze({
   scanStops: { min: 6, max: 40, step: 1 },
 });
 
+/** The wheels at full power, and how far a wheelie runs back before it shoots forward, in squares. */
+export const FULL_SPEED = 255;
+export const WHEELIE_SQUARES = 2;
+
 /** The time a step loses getting going, whatever its length. */
 const STEP_LOST_MS = 20;
 

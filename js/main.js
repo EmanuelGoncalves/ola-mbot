@@ -2,11 +2,11 @@ import { Beeper } from './audio.js';
 import { el } from './dom.js';
 import { MissionBoard } from './missions.js';
 import { RobotHub } from './robot/hub.js';
-import { Simulator } from './robot/simulator.js';
+import { Mishap, Simulator } from './robot/simulator.js';
 import { loadTuning } from './robot/tuning.js';
 import { load, save } from './storage.js';
 import { T } from './texts.js';
-import { sleep } from './timing.js';
+import { isAbort, sleep } from './timing.js';
 import { Tutorial } from './tutorial.js';
 import { Connection } from './ui/connection.js';
 import { DriveView } from './ui/drive-view.js';
@@ -19,6 +19,7 @@ import { RemoteView } from './ui/remote-view.js';
 import { createRobotPortrait } from './ui/robot-figure.js';
 import { SchoolView } from './ui/school-view.js';
 import { Shortcuts } from './ui/shortcuts-view.js';
+import { wheelie } from './wheelie.js';
 
 /** How long the stop button says that everything has stopped. */
 const STOPPED_NOTE_MS = 1200;
@@ -67,7 +68,10 @@ function start() {
   };
 
   let mapsView = null;
+  /** The wheelie under way, if any. */
+  let trick = null;
   const stopRobot = () => {
+    trick?.abort();
     programView.stop();
     driveView.stop();
     mapsView?.stop();
@@ -77,6 +81,19 @@ function start() {
   views.mapas = mapsView.element;
   const parentsView = new ParentsView({ hub, tuning, link: connection.link });
   views.pais = parentsView.element;
+  /** The secret of the space bar. Whatever the robot was doing stops first. */
+  const doWheelie = async () => {
+    if (trick) return;
+    stopRobot();
+    const mine = (trick = new AbortController());
+    try {
+      await wheelie(hub, mine.signal);
+    } catch (error) {
+      if (!isAbort(error) && !(error instanceof Mishap)) throw error;
+    } finally {
+      trick = null;
+    }
+  };
   /** The way out when the robot is doing too much at once: ends every activity and starts the robot afresh. */
   const stopAll = () => {
     stopRobot();
@@ -146,6 +163,7 @@ function start() {
       toggleSound: () => soundButton.click(),
       connect: () => connection.button.click(),
       programKey: (event) => programView.onKey(event),
+      secret: doWheelie,
     },
   });
 

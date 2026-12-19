@@ -68,6 +68,10 @@ export class RobotHub {
     return this.#both((robot) => robot.turn(quarters, signal));
   }
 
+  wheelie(signal) {
+    return this.#both((robot) => robot.wheelie(signal));
+  }
+
   /**
    * Spins both robots by `degrees`: the real one by its gyro, or during `ms` when it has none.
    * Resolves with the degrees the gyro counted, if it did.

@@ -1,6 +1,6 @@
 import { sleep } from '../timing.js';
 import { buttonRequest, distanceRequest, GYRO_LEANS, gyroRequest, headingRequest, leanRequest, lightRequest, lightsPacket, lineRequest, ReplyParser, resetPacket, sensorRequest, tonePacket, versionRequest, wheelsPacket } from './protocol.js';
-import { driveTime, SPIN_LOST_MS, squareOf, turnTime } from './tuning.js';
+import { driveTime, FULL_SPEED, SPIN_LOST_MS, squareOf, turnTime, WHEELIE_SQUARES } from './tuning.js';
 
 const REPLY_TIMEOUT_MS = 400;
 /** Each question carries a number, so answers are not mixed up when two are waiting. */
@@ -115,6 +115,22 @@ export class MBot {
     const cm = Math.abs(steps) * square.cm;
     const extra = cm > 0 ? (((bend * Math.PI) / 180) * WHEEL_GAP_CM) / (2 * cm) : 0;
     return this.#driveFor(speed * (1 + extra), speed * (1 - extra), driveTime(this.#tuning, Math.abs(steps)), signal);
+  }
+
+  /**
+   * A wheelie: the robot runs back at full power, about two squares, and shoots forward at once
+   * for as long, which lifts its front. It ends about where it began. Nothing looks behind it.
+   */
+  async wheelie(signal) {
+    const ms = (driveTime(this.#tuning, WHEELIE_SQUARES) * this.#tuning.speed) / FULL_SPEED;
+    try {
+      await this.drive(-FULL_SPEED, -FULL_SPEED);
+      await sleep(ms, signal);
+      await this.drive(FULL_SPEED, FULL_SPEED);
+      await sleep(ms, signal);
+    } finally {
+      await this.stop();
+    }
   }
 
   /**

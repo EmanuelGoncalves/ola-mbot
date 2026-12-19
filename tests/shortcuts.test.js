@@ -91,6 +91,7 @@ function shortcuts(currentTab = 'programar') {
     toggleSound: () => done.push('sound'),
     connect: () => done.push('connect'),
     programKey: (event) => Boolean(done.push(`program ${event.key}`)),
+    secret: () => done.push('secret'),
   };
   return { keys: new Shortcuts({ tabs, actions }), done };
 }
@@ -145,4 +146,14 @@ test('shortcuts: ? opens and closes the list, which names every key; behind it t
   } finally {
     keys.dialog.remove();
   }
+});
+
+test('shortcuts: the space bar has a secret, on every tab, but not on a button nor while typing', () => {
+  const { keys, done } = shortcuts('escola');
+  equal(keys.handle(press(' ')), true);
+  equal(keys.handle(press(' ', { target: document.createElement('button') })), false, 'on a button, space presses the button:');
+  equal(keys.handle(press(' ', { target: document.createElement('input') })), false);
+  equal(keys.handle(press(' ', { repeat: true })), false, 'held down:');
+  equal(done, ['secret']);
+  ok(![...keys.dialog.querySelectorAll('kbd')].some((cap) => /espa|space/i.test(cap.textContent)) && !keys.dialog.textContent.includes('cavalinho'), 'and it is in no list');
 });
