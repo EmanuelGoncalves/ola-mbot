@@ -25,6 +25,10 @@ const EYES_POLL_MS = 200;
 /** While driving, the eyes only put on the mat what is nearer than this: further away their wide beam no longer tells where a thing is. */
 const MAT_SIGHT_CM = 100;
 const COMPASS_POLL_MS = 300;
+/** While an arrow is held the gyro is asked more often, so that the robot on screen turns with the real one. */
+const STEER_POLL_MS = 120;
+/** A turn smaller than this is not worth drawing. */
+const STEER_LEAST_DEGREES = 0.2;
 /** Following a line is steadier at less than the full driving speed, and never slower than the motors can turn. */
 const LINE_SPEED = 0.7;
 const SLOWEST_LINE_SPEED = 80;
@@ -73,6 +77,8 @@ export class DriveView {
   /** "Parar antes de bater": the eyes stop the robot from driving into things. */
   #eyesOn = load('eyes', false);
   #eyesWatching = false;
+  /** The gyro's last angle that the robot on screen has followed, or null while it follows none. */
+  #steeredFrom = null;
   /** The square of the mat where the eyes last saw something, as `[x, y]`, or null. */
   #sighted = null;
   #blocked = false;
@@ -634,15 +640,32 @@ export class DriveView {
     this.#simulator.toggleObstacle(...cell);
   }
 
-  /** Shows the gyro's angle a few times a second, while a real robot has one and nothing else is using the robot. */
+  /**
+   * Asks the gyro's angle a few times a second, while a real robot has one and nothing else is
+   * using the robot: for the compass, and for the robot on screen, which turns as much as the
+   * real one did instead of guessing its turn from the time the wheels ran.
+   */
   async #watchCompass() {
     for (;;) {
-      const showing = !document.hidden && !this.element.closest('[hidden]');
+      const here = !this.element.closest('[hidden]');
       const busy = this.#scan || this.#line || this.#explore.exploring;
-      const real = this.#hub.real;
-      if (showing && !busy) this.#showBearing(real ? await real.readBearing().catch(() => null) : null);
-      await sleep(COMPASS_POLL_MS);
+      const real = !document.hidden && !busy && (here || this.#held.length > 0) ? this.#hub.real : null;
+      const bearing = real ? await real.readBearing().catch(() => null) : null;
+      if (here && !busy && !document.hidden) this.#showBearing(bearing);
+      this.#steer(bearing);
+      await sleep(this.#held.length > 0 ? STEER_POLL_MS : COMPASS_POLL_MS);
     }
+  }
+
+  /** Turns the robot on screen by what the gyro counted since the last time; a first angle, or one after a pause, only sets where to count from. */
+  #steer(bearing) {
+    const from = this.#steeredFrom;
+    this.#steeredFrom = bearing;
+    this.#simulator.steered = bearing !== null;
+    if (bearing === null || from === null) return;
+    const turned = turnBetween(from, bearing);
+    if (Math.abs(turned) >= STEER_LEAST_DEGREES) this.#simulator.turnBy(turned);
+    else this.#steeredFrom = from; // slow turning adds up instead of being lost
   }
 
   #showBearing(bearing) {

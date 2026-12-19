@@ -123,7 +123,10 @@ The gyro is used wherever the robot turns by itself:
 
 - **Programs and maps**: every quarter turn is measured.
 - **Conduzir**: a compass shows how far the robot has turned since it was set
-  to zero.
+  to zero, and while the arrows drive, the robot on screen turns by what the
+  gyro counted instead of by the time the wheels ran. So the boxes the eyes
+  draw on the mat land where the things are, as far as the distance driven,
+  which is still timed, allows.
 - **Pais**: the gyro's three angles. X and Y tell how far the sensor leans,
   from where it feels the ground pull; Z is how far the robot has turned on the
   floor. The sensor does not know where the robot is, only how it is turned.

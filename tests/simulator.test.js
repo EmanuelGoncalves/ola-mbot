@@ -130,3 +130,19 @@ test('simulator: a wheelie goes back a square, rears up and comes back', async (
   equal(rearedAt, [3, 3]);
   equal([robot.cell.x, robot.cell.y], [3, 2]);
 });
+
+test('simulator: steered by a gyro, the wheels move the robot along but do not turn it', () => {
+  const robot = simulator();
+  robot.steered = true;
+  robot.drive(100, -100);
+  robot.advance(1);
+  equal(robot.pose.heading, 0, 'spinning wheels:');
+  robot.turnBy(-100);
+  equal(robot.pose.heading, 260);
+  robot.turnBy(190);
+  equal(robot.pose.heading, 90);
+  robot.steered = false;
+  robot.advance(1);
+  ok(robot.pose.heading > 90, 'and on its own again, they turn it');
+  robot.stop();
+});

@@ -74,6 +74,8 @@ export class Simulator extends EventTarget {
   bumps = 0;
   stepsMoved = 0;
   notesPlayed = 0;
+  /** True while a gyro says how far the robot has turned (see `turnBy`): then free driving only moves it along, and no longer turns it. */
+  steered = false;
   /** False while a real robot moves with this one: then it keeps the real robot's pace, however slow. */
   alone = true;
 
@@ -325,6 +327,12 @@ export class Simulator extends EventTarget {
     return (off(-1) ? 2 : 0) + (off(1) ? 1 : 0);
   }
 
+  /** Turns the robot at once by `degrees`, to the right when positive: what a gyro saw the real robot turn. */
+  turnBy(degrees) {
+    this.pose.heading = normaliseDegrees(this.pose.heading + degrees);
+    this.#changed();
+  }
+
   /** Free driving with wheel speeds, as in `MBot.drive`. */
   drive(left, right) {
     this.#wheels = { left, right };
@@ -398,7 +406,7 @@ export class Simulator extends EventTarget {
     const { speed } = this.#tuning;
     const { left, right } = this.#wheels;
     const steps = ((left + right) / 2 / speed) * (ms / stepMs);
-    const quarters = ((left - right) / 2 / speed) * (ms / quarterTurnMs);
+    const quarters = this.steered ? 0 : ((left - right) / 2 / speed) * (ms / quarterTurnMs);
     this.pose.heading = normaliseDegrees(this.pose.heading + 90 * quarters);
     const [dx, dy] = this.#forward(steps);
     const x = this.pose.x + dx;

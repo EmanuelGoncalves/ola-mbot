@@ -77,12 +77,14 @@ test('ui: Conduzir shows how far a real robot with a gyro has turned, and nothin
   bearing = -100; // on round to the right, past the back
   await tick(400);
   ok(compass.textContent.includes('Rodou 90° para a direita'), compass.textContent);
+  equal([simulator.pose.heading, simulator.steered], [90, true], 'the robot on screen turned as much, and its wheels no longer turn it:');
   buttonNamed(compass, 'Pôr a zero').click();
   await tick(400);
   ok(compass.textContent.includes('Virado para onde começou'), compass.textContent);
   hub.detach();
   await tick(400);
   equal(compass.hidden, true, 'when the robot went away:');
+  equal([simulator.pose.heading, simulator.steered], [90, false], 'the robot on screen is on its own again:');
 });
 
 test('ui: with the eyes on, what a real robot sees twice in the same square becomes a box on the mat', async () => {
