@@ -95,7 +95,7 @@ Web Bluetooth only works on `https://` pages (and on `localhost`), so for the
 iPad the app is published with GitHub Pages from the `main` branch. Pushing to
 `main` updates it.
 
-The mBot has no wheel sensors and no gyroscope: a step and a quarter turn are
+The mBot has no wheel sensors and, as sold, no gyroscope: a step and a quarter turn are
 timed motor runs, which change with the floor and the batteries. "Ligar ao robô
 → Afinar o robô" has sliders for them, and the robot can set them by itself with
 its distance sensor:
@@ -108,6 +108,41 @@ its distance sensor:
   takes from where the view repeats. From that it sets the radar's spin to a
   twelfth of a turn. Then it makes four quarter turns, sees where it ended, and
   corrects the quarter-turn time, twice over. It takes about a minute and a half.
+
+### With a gyro sensor, turns are measured
+
+With Makeblock's *Me 3-Axis Accelerometer and Gyro Sensor* plugged into any free
+port, lying flat, a turn no longer depends on a time: the robot spins until the
+gyro has counted almost the angle, comes to rest, and puts right what is missing
+or too much with short pushes. On a real mBot turns of 22.5° and 45° ended
+within 2° of what was asked.
+
+The factory firmware knows the gyro's question but has the answer commented
+out, so the robot needs the factory firmware with the gyro switched on. It is
+built from Makeblock's own source, which stays out of this repository, and put
+in over USB (not Bluetooth, and not from an iPad):
+
+```bash
+brew install arduino-cli
+arduino-cli core install arduino:avr
+arduino-cli lib install MakeBlockDrive
+python3 tools/mbot-flash.py read tools/build/firmware/backup.hex    # what is in the robot now
+python3 tools/build-firmware.py                                      # the factory firmware, plus the gyro
+python3 tools/mbot-flash.py write tools/build/firmware/mbot_gyro_firmware/mbot_gyro_firmware.ino.hex
+```
+
+The remote control and the three button modes stay as they were; the version
+becomes `06.01.009g`. `python3 tools/build-firmware.py factory` builds the
+firmware as Makeblock wrote it, to go back.
+
+- The sensor is looked for once a second, so it can be plugged in at any time,
+  and its turning is added up 200 times a second inside the robot: the app only
+  asks for the angle.
+- What the sensor reads at rest is learned every time the robot stands still for
+  1.3 s. Until the first time, the turns are timed, as without a gyro.
+- Which way up the sensor is mounted does not matter: the first turn shows it.
+- `tools/mbot-flash.py` talks to the board's boot loader itself because avrdude
+  speaks too soon after the reset for this board, and the upload fails.
 
 The times the app starts with were measured this way on a real mBot: 1.26 s for a
 20 cm step, 0.46 s for a quarter turn. Batteries and the floor change them, so
@@ -292,6 +327,8 @@ Packets follow the factory firmware's parser
 | Read line sensors | `ff 55 04 <index> 01 11 02` → same reply; 0 both on the line, 1 left only, 2 right only, 3 neither |
 | Read light sensor | `ff 55 04 <index> 01 03 06` → same reply; 0 dark, about 1000 bright |
 | Read the button | `ff 55 05 <index> 01 23 07 00` → `ff 55 <index> 01 <0 or 1> 0d 0a` |
+| Read the gyro's angle | `ff 55 05 <index> 01 06 01 03` → a float32 from −180 to 180; only with the gyro firmware |
+| Is the gyro ready? | `ff 55 05 <index> 01 06 01 04` → 1 when the sensor is plugged in and has stood still once |
 | Firmware version | `ff 55 03 <index> 01 00` → `ff 55 <index> 04 <length> <text> 0d 0a` |
 | Stop everything | `ff 55 02 00 04` (motors and buzzer off) |
 

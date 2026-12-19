@@ -1,5 +1,5 @@
 import { sleep } from '../timing.js';
-import { buttonRequest, distanceRequest, headingRequest, lightRequest, lightsPacket, lineRequest, ReplyParser, resetPacket, sensorRequest, tonePacket, versionRequest, wheelsPacket } from './protocol.js';
+import { buttonRequest, distanceRequest, gyroRequest, headingRequest, lightRequest, lightsPacket, lineRequest, ReplyParser, resetPacket, sensorRequest, tonePacket, versionRequest, wheelsPacket } from './protocol.js';
 import { driveTime, SPIN_LOST_MS, squareOf, turnTime } from './tuning.js';
 
 const REPLY_TIMEOUT_MS = 400;
@@ -71,8 +71,10 @@ export class MBot {
   #lightsSentAt = 0;
   /** The newest packet of each kind that is waiting for the robot to listen. */
   #newest = {};
-  /** True once a gyro sensor was found: see `findGyro`. */
+  /** True when a gyro sensor was found the last time it was looked for: see `findGyro`. */
   gyro = false;
+  /** True when the firmware knows the gyro, with or without a sensor plugged in. */
+  #gyroFirmware = false;
   /** 1 when the gyro counts a turn to the right as positive, −1 when it is mounted the other way up, 0 until a turn showed which. */
   #gyroWay = 0;
   #coast = GYRO_COAST_DEGREES;
@@ -133,20 +135,19 @@ export class MBot {
    * turn is measured; without one it is timed.
    */
   async spin(quarters, signal) {
-    if (this.gyro && (await this.#spinTo(quarters * 90, signal))) return;
+    // The sensor may have been plugged in, or have come to rest, since the last look.
+    if (this.#gyroFirmware && (await this.findGyro()) && (await this.#spinTo(quarters * 90, signal))) return;
     await this.rotate(quarters, turnTime(this.#tuning, Math.abs(quarters)), signal);
   }
 
   /**
-   * Looks for the gyro sensor: true when the firmware answers and the sensor is alive. A
-   * firmware that reads a gyro which is not plugged in answers 0 every time.
+   * Looks for the gyro sensor: true when the firmware reads one that is plugged in and has
+   * stood still once, which is when its angle can be trusted.
    */
   async findGyro() {
-    const first = await this.readHeading();
-    await sleep(100);
-    const second = first === null ? null : await this.readHeading();
-    this.gyro = second !== null && (first !== 0 || second !== 0);
-    this.#gyroWay = 0;
+    const ready = await this.#ask(gyroRequest);
+    this.#gyroFirmware = ready !== null;
+    this.gyro = ready === 1;
     return this.gyro;
   }
 
