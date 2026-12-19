@@ -1,5 +1,5 @@
-import { animate, nextFrame } from '../timing.js';
-import { squareOf, WHEELIE_SQUARES } from './tuning.js';
+import { animate, nextFrame, sleep } from '../timing.js';
+import { FULL_SPEED, squareOf, WHEELIE_SQUARES } from './tuning.js';
 
 /** The mat of the lessons, missions and exercises: a grid of cells. Heading is in degrees, 0 pointing up, growing clockwise. */
 export const WORLD = Object.freeze({
@@ -81,6 +81,8 @@ export class Simulator extends EventTarget {
   #beeper;
   #wheels = { left: 0, right: 0 };
   #driving = false;
+  /** The part of its usual time a step takes: less than 1 during a wheelie, which is at full power. */
+  #hurry = 1;
   #boxesAside = null;
   #thingsAtStart = [];
 
@@ -94,7 +96,7 @@ export class Simulator extends EventTarget {
   /** The times of a step and of a quarter turn. Alone, the robot on screen is never slower than a brisk real one. */
   get #pace() {
     const { quarterTurnMs } = this.#tuning;
-    const stepMs = squareOf(this.#tuning).ms;
+    const stepMs = squareOf(this.#tuning).ms * this.#hurry;
     return this.alone ? { stepMs: Math.min(stepMs, BRISK.stepMs), quarterTurnMs: Math.min(quarterTurnMs, BRISK.quarterTurnMs) } : { stepMs, quarterTurnMs };
   }
 
@@ -237,9 +239,14 @@ export class Simulator extends EventTarget {
 
   /** A wheelie, as far as a drawing can: back, a `wheelie` event where the real robot rears up, and forward again. */
   async wheelie(signal) {
-    await this.move(-WHEELIE_SQUARES, signal);
-    this.dispatchEvent(new Event('wheelie'));
-    await this.move(WHEELIE_SQUARES, signal);
+    this.#hurry = this.#tuning.speed / FULL_SPEED;
+    try {
+      await this.move(-WHEELIE_SQUARES, signal);
+      this.dispatchEvent(new Event('wheelie'));
+      await this.move(WHEELIE_SQUARES, signal);
+    } finally {
+      this.#hurry = 1;
+    }
   }
 
   turn(quarters, signal) {
@@ -271,6 +278,14 @@ export class Simulator extends EventTarget {
     this.notesPlayed += 1;
     this.#beeper.play(hz, ms);
     this.dispatchEvent(new Event('note'));
+  }
+
+  /** Notes with no gap between them, `[[hz, ms], …]`, as one sound: see `MBot.playRun`. */
+  async playRun(notes, signal) {
+    this.notesPlayed += 1;
+    this.#beeper.run?.(notes);
+    this.dispatchEvent(new Event('note'));
+    await sleep(notes.reduce((sum, [, ms]) => sum + ms, 0), signal);
   }
 
   /** True when the next cell ahead is a box or the edge of the mat. */

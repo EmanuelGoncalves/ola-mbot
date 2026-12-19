@@ -135,6 +135,10 @@ export class RobotHub {
     return this.#both((robot) => robot.playTone(hz, ms));
   }
 
+  playRun(notes, signal) {
+    return this.#both((robot) => robot.playRun(notes, signal));
+  }
+
   drive(left, right) {
     return this.#both((robot) => robot.drive(left, right));
   }

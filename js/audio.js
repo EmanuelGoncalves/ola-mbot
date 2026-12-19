@@ -37,6 +37,30 @@ export class Beeper {
     }
   }
 
+  /** Plays `[[hz, ms], …]` as one sound that jumps from pitch to pitch, with no gap. */
+  run(notes) {
+    if (!this.enabled) return;
+    try {
+      const context = this.#open();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'square'; // as the robot's buzzer
+      let at = context.currentTime;
+      gain.gain.setValueAtTime(VOLUME / 2, at);
+      for (const [hz, ms] of notes) {
+        oscillator.frequency.setValueAtTime(hz, at);
+        at += ms / 1000;
+      }
+      gain.gain.setValueAtTime(VOLUME / 2, at - FADE_SECONDS);
+      gain.gain.linearRampToValueAtTime(0, at);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start();
+      oscillator.stop(at);
+    } catch {
+      // No sound available here; the robot stays quiet.
+    }
+  }
+
   #open() {
     this.#context ??= new (window.AudioContext ?? window.webkitAudioContext)();
     if (this.#context.state === 'suspended') this.#context.resume();

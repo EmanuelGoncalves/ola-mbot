@@ -34,7 +34,7 @@ export const TUNING_LIMITS = Object.freeze({
 
 /** The wheels at full power, and how far a wheelie runs back before it shoots forward, in squares. */
 export const FULL_SPEED = 255;
-export const WHEELIE_SQUARES = 2;
+export const WHEELIE_SQUARES = 1; // two took a real mBot too far back
 
 /** The time a step loses getting going, whatever its length. */
 const STEP_LOST_MS = 20;

@@ -479,7 +479,7 @@ test('mbot: a wheelie runs back at full power, shoots forward at once and stops'
   const started = performance.now();
   await mbot.wheelie();
   equal(link.sent, [[...wheelsPacket(-255, -255)], [...wheelsPacket(255, 255)], [...wheelsPacket(0, 0)]]);
-  ok(performance.now() - started < 200, 'at full power two squares take less time than two steps');
+  ok(performance.now() - started < 100, 'at full power a square takes less time than a step');
 });
 
 test('mbot: a wheelie that is stopped half-way leaves the wheels still', async () => {
@@ -491,12 +491,37 @@ test('mbot: a wheelie that is stopped half-way leaves the wheels still', async (
   equal(link.sent, [[...wheelsPacket(-255, -255)], [...wheelsPacket(0, 0)]]);
 });
 
-test('wheelie: the robot does its wheelie and then neighs, from a squeal down to a low note', async () => {
+test('wheelie: the robot does its wheelie and then neighs, from a squeal down to a low snort', async () => {
   const did = [];
-  const fake = { wheelie: async () => did.push('wheelie'), playTone: async (hz, ms) => did.push([hz, ms]) };
+  const fake = { wheelie: async () => did.push('wheelie'), playRun: async (notes) => did.push(notes) };
   await wheelie(fake);
-  equal(did, ['wheelie', ...NEIGH]);
+  equal(did, ['wheelie', NEIGH]);
   const pitches = NEIGH.map(([hz]) => hz);
-  ok(Math.max(...pitches) === pitches[2] && pitches.at(-1) === Math.min(...pitches), 'the neigh climbs first and ends at its lowest');
-  ok(NEIGH.every(([hz, ms]) => hz >= 50 && hz <= 5000 && ms >= 60), 'every note is one the buzzer can play');
+  ok(pitches.indexOf(Math.max(...pitches)) < 8 && pitches.at(-1) === Math.min(...pitches), 'the neigh climbs first and ends at its lowest');
+  ok(NEIGH.every(([hz, ms]) => hz >= 50 && hz <= 5000 && ms >= 30), 'every note is one the buzzer can play');
+  const whole = NEIGH.reduce((sum, [, ms]) => sum + ms, 0);
+  ok(whole > 1000 && whole < 1600, `a neigh lasts a second and a bit, not ${whole} ms`);
+});
+
+test('mbot: a run of notes is sent ahead of time, each note shortened by what the robot stretches it', async () => {
+  const { link, mbot } = robot();
+  const sentAt = [];
+  const send = link.send;
+  link.send = async (bytes) => (sentAt.push(performance.now()), send(bytes));
+  const notes = [[1000, 60], [1200, 60], [900, 60], [700, 120]];
+  const started = performance.now();
+  await mbot.playRun(notes);
+  const took = performance.now() - started;
+  equal(link.sent, [[...tonePacket(1000, 47)], [...tonePacket(1200, 47)], [...tonePacket(900, 47)], [...tonePacket(700, 94)]]);
+  ok(took >= 295 && took < 400, `the run is over when its last note is: ${Math.round(took)} ms`);
+  ok(sentAt[3] - started < 180 - 40, `the last note was sent while the others still sounded: ${Math.round(sentAt[3] - started)} ms`);
+  await mbot.drive(100, 100);
+  equal(link.sent.length, 5, 'and then the robot listens again');
+});
+
+test('mbot: a run of notes is not played while a job has the robot\'s full attention', async () => {
+  const { link, mbot } = robot();
+  mbot.focus(true);
+  await mbot.playRun([[1000, 60], [1200, 60]]);
+  equal(link.sent, []);
 });

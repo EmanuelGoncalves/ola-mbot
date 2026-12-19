@@ -22,6 +22,12 @@ const NOTE_STRETCH = 1.28;
 /** Time for a note to reach the robot and for the robot to start listening again after it. */
 const NOTE_MARGIN_MS = 55;
 const SHORTEST_NOTE_MS = 30;
+/**
+ * In a run of notes each one is sent this long before the one before it ends, so that it is
+ * waiting in the robot when its turn comes. Two or three short notes wait at a time, well inside
+ * the 64 bytes the robot can keep.
+ */
+const RUN_LEAD_MS = 80;
 /** What to ask the robot for, so that a note is over `ms` after it was sent. */
 export const noteLength = (ms) => Math.max(SHORTEST_NOTE_MS, Math.round((ms - NOTE_MARGIN_MS) / NOTE_STRETCH));
 /**
@@ -118,7 +124,7 @@ export class MBot {
   }
 
   /**
-   * A wheelie: the robot runs back at full power, about two squares, and shoots forward at once
+   * A wheelie: the robot runs back at full power, about a square, and shoots forward at once
    * for as long, which lifts its front. It ends about where it began. Nothing looks behind it.
    */
   async wheelie(signal) {
@@ -354,6 +360,31 @@ export class MBot {
     const sounding = noteLength(ms);
     const deafMs = Math.max(ms, Math.ceil(sounding * NOTE_STRETCH) + NOTE_MARGIN_MS);
     return this.#send(tonePacket(hz, sounding), { kind: 'tone', deafMs, last: true });
+  }
+
+  /**
+   * Plays `[[hz, ms], …]` with no gap between the notes, for a sound that glides, like a neigh.
+   * A note alone is followed by a silence, the time the robot takes to be told the next one. So
+   * here each note is sent while the one before still sounds, and waits inside the robot. Until
+   * the run is over nothing else is sent.
+   */
+  async playRun(notes, signal) {
+    if (this.#focused || notes.length === 0) return;
+    const asked = ([hz, ms]) => tonePacket(hz, Math.max(1, Math.round(ms / NOTE_STRETCH)));
+    const whole = notes.reduce((sum, [, ms]) => sum + ms, 0);
+    await this.#send(asked(notes[0]), { kind: 'tone', deafMs: whole + NOTE_MARGIN_MS, last: true });
+    let due = performance.now();
+    try {
+      for (let i = 1; i < notes.length; i++) {
+        due += notes[i - 1][1];
+        await sleep(Math.max(0, due - RUN_LEAD_MS - performance.now()), signal);
+        await this.#link.send(asked(notes[i]));
+      }
+      await sleep(Math.max(0, due + notes.at(-1)[1] - performance.now()), signal);
+    } finally {
+      // Stopped half-way, the robot is only busy with the notes it already has.
+      this.#listensAt = Math.min(this.#listensAt, performance.now() + RUN_LEAD_MS + 2 * NOTE_MARGIN_MS);
+    }
   }
 
   /**
