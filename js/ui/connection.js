@@ -135,8 +135,9 @@ export class Connection {
           el('button', { class: 'button button-brand', type: 'button', onClick: () => this.#sayHello() }, '✨ ', T.connection.test),
           el('button', { class: 'button', type: 'button', onClick: () => this.#link.disconnect() }, T.connection.disconnect),
         ),
+        this.#mbot.gyro && el('p', { class: 'hint', text: `🧭 ${T.connection.gyro}` }),
         el('p', { class: 'hint', text: T.connection.health(describeHealth(this.#link.health)) }),
-      ];
+      ].filter(Boolean);
     }
     if (this.#state === State.REPAIRING) {
       return [
@@ -182,6 +183,7 @@ export class Connection {
       }
       this.#missingOpen = false;
       this.#hub.attach(this.#mbot);
+      await this.#mbot.findGyro(); // with one, the turns are measured
       this.#setState(State.CONNECTED);
       await this.#sayHello();
     } catch (error) {

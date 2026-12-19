@@ -1,6 +1,6 @@
 import { MBot, noteLength } from '../js/robot/mbot.js';
 import { RobotHub } from '../js/robot/hub.js';
-import { lightsPacket, resetPacket, tonePacket, wheelsPacket } from '../js/robot/protocol.js';
+import { headingRequest, lightsPacket, resetPacket, tonePacket, wheelsPacket } from '../js/robot/protocol.js';
 import { DEFAULT_TUNING, driveTime, turnTime } from '../js/robot/tuning.js';
 import { equal, ok, test } from './harness.js';
 
@@ -262,3 +262,95 @@ test('mbot: the drive ahead and back keeps the middle of the body in place, what
   equal(Math.round(Math.hypot(...middleAfter(90, 0)) * 10) / 10, 5.7);
 });
 
+
+/**
+ * A pretend mBot with a gyro: it spins as its wheels say, a fifth of a degree a millisecond at
+ * full program speed, and answers the gyro's question a moment later. `way` −1 is a sensor
+ * mounted upside down, `dead` one that is not plugged in, `silentAfter` a number of answers
+ * after which it stops answering.
+ */
+function gyroRobot({ way = 1, dead = false, silentAfter = Infinity, heading = 37.5 } = {}) {
+  const link = fakeLink();
+  const state = { heading, rate: 0, at: performance.now(), answers: 0 };
+  const settle = () => {
+    const now = performance.now();
+    state.heading += state.rate * (now - state.at);
+    state.at = now;
+  };
+  const int16 = (low, high) => ((low | (high << 8)) << 16) >> 16;
+  link.send = async (bytes) => {
+    link.sent.push([...bytes]);
+    if (bytes[4] === 2 && bytes[5] === 5) {
+      settle();
+      state.rate = (((-int16(bytes[6], bytes[7]) - int16(bytes[8], bytes[9])) / 2) * 0.2) / 150;
+    }
+    if (bytes[4] !== 1 || bytes[5] !== 6 || state.answers++ >= silentAfter) return;
+    setTimeout(() => {
+      settle();
+      const seen = dead ? 0 : ((((state.heading * way + 180) % 360) + 360) % 360) - 180;
+      const reply = new Uint8Array(10);
+      reply.set([0xff, 0x55, bytes[3], 2]);
+      new DataView(reply.buffer).setFloat32(4, seen, true);
+      reply.set([0x0d, 0x0a], 8);
+      link.dispatchEvent(new CustomEvent('data', { detail: reply }));
+    }, 5);
+  };
+  /** Degrees turned to the right since the start. */
+  const turned = () => (settle(), state.heading - heading);
+  const tuning = { ...DEFAULT_TUNING, quarterTurnMs: 476 }; // 90° at a fifth of a degree a millisecond, and the 26 ms lost
+  return { link, mbot: new MBot(link, tuning), turned };
+}
+
+const near = (value, wanted, within, what) => ok(Math.abs(value - wanted) <= within, `${what}: ${value.toFixed(1)}° instead of ${wanted}°`);
+
+test('protocol: the gyro is asked for the angle around the axis that points up', () => {
+  equal([...headingRequest(9)], [0xff, 0x55, 5, 9, 1, 6, 1, 3]);
+});
+
+test('mbot: a gyro is found when it answers and is alive', async () => {
+  equal(await gyroRobot().mbot.findGyro(), true);
+  equal(await gyroRobot({ dead: true }).mbot.findGyro(), false, 'a firmware that reads a gyro that is not there:');
+  equal(await gyroRobot({ silentAfter: 0 }).mbot.findGyro(), false, 'a firmware that does not know the gyro:');
+});
+
+test('mbot: with a gyro, a turn is measured: a quarter to the right, then half a turn to the left', async () => {
+  const { mbot, turned } = gyroRobot();
+  await mbot.findGyro();
+  await mbot.spin(1);
+  near(turned(), 90, 4, 'a quarter turn to the right');
+  await mbot.spin(-2);
+  near(turned(), -90, 5, 'then half a turn to the left');
+});
+
+test('mbot: a gyro mounted upside down measures the same turns', async () => {
+  const { mbot, turned } = gyroRobot({ way: -1 });
+  await mbot.findGyro();
+  await mbot.spin(-1);
+  near(turned(), -90, 4, 'a quarter turn to the left');
+  await mbot.spin(1);
+  near(turned(), 0, 5, 'and back');
+});
+
+test('mbot: wheels that turn slower than tuned still end on the angle', async () => {
+  const { link, mbot, turned } = gyroRobot();
+  const send = link.send;
+  // Weak batteries: every wheel speed arrives a quarter smaller.
+  link.send = (bytes) => send(bytes[4] === 2 && bytes[5] === 5 ? wheelsPacket(...[bytes[6] | (bytes[7] << 8), bytes[8] | (bytes[9] << 8)].map((bits, i) => (((bits << 16) >> 16) * (i ? 1 : -1) * 3) / 4)) : bytes);
+  await mbot.findGyro();
+  await mbot.spin(1);
+  near(turned(), 90, 4, 'a quarter turn');
+});
+
+test('mbot: a gyro that stops answering does not leave the robot spinning', async () => {
+  const { link, mbot, turned } = gyroRobot({ silentAfter: 4 });
+  await mbot.findGyro();
+  await mbot.spin(1);
+  equal(link.sent.filter((bytes) => bytes[5] === 5).at(-1), [...wheelsPacket(0, 0)], 'the last order to the wheels:');
+  ok(turned() < 250, `it turned ${turned().toFixed(0)}°`);
+});
+
+test('mbot: without a gyro a turn is timed, as before', async () => {
+  const { link, mbot } = robot({ quarterTurnMs: 30 });
+  await mbot.spin(1);
+  equal(link.sent, [[...wheelsPacket(150, -150)], [...wheelsPacket(0, 0)]]);
+});

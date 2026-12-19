@@ -1,6 +1,6 @@
 import { sleep } from '../timing.js';
-import { buttonRequest, distanceRequest, lightRequest, lightsPacket, lineRequest, ReplyParser, resetPacket, sensorRequest, tonePacket, versionRequest, wheelsPacket } from './protocol.js';
-import { driveTime, squareOf, turnTime } from './tuning.js';
+import { buttonRequest, distanceRequest, headingRequest, lightRequest, lightsPacket, lineRequest, ReplyParser, resetPacket, sensorRequest, tonePacket, versionRequest, wheelsPacket } from './protocol.js';
+import { driveTime, SPIN_LOST_MS, squareOf, turnTime } from './tuning.js';
 
 const REPLY_TIMEOUT_MS = 400;
 /** Each question carries a number, so answers are not mixed up when two are waiting. */
@@ -40,6 +40,20 @@ const RESET_GAP_MS = 120;
 const ATTENTIVE_LIGHTS_EVERY_MS = 500;
 /** Between the short drive that puts the axle in place and the turn, the robot rests this long. */
 const PIVOT_REST_MS = 100;
+/** A turn measured by the gyro is left alone when it is this close to what was asked. */
+const GYRO_CLOSE_DEGREES = 2;
+/** After the wheels stop, the robot takes this long to stand still. */
+const GYRO_SETTLE_MS = 150;
+/** A turn is put right at most this many times. */
+const GYRO_FIXES = 3;
+/** How far the robot turns after it is told to stop, until it has been seen doing it. */
+const GYRO_COAST_DEGREES = 12;
+/** A gyro that stops answering must not keep the robot spinning: the wheels stop after this many times the timed turn. */
+const GYRO_PATIENCE = 1.3;
+
+/** The shortest way from one heading to another, in degrees: −180 to 180. */
+const turnBetween = (from, to) => ((((to - from + 180) % 360) + 360) % 360) - 180;
+
 /** A waiting note goes this much later than the other waiting packets, which it would otherwise keep waiting. */
 const NOTE_GOES_LAST_MS = 20;
 
@@ -57,6 +71,11 @@ export class MBot {
   #lightsSentAt = 0;
   /** The newest packet of each kind that is waiting for the robot to listen. */
   #newest = {};
+  /** True once a gyro sensor was found: see `findGyro`. */
+  gyro = false;
+  /** 1 when the gyro counts a turn to the right as positive, −1 when it is mounted the other way up, 0 until a turn showed which. */
+  #gyroWay = 0;
+  #coast = GYRO_COAST_DEGREES;
 
   constructor(link, tuning) {
     this.#link = link;
@@ -109,9 +128,98 @@ export class MBot {
     }
   }
 
-  /** Quarter turns around the wheel axle, without minding where the body ends. */
-  spin(quarters, signal) {
-    return this.rotate(quarters, turnTime(this.#tuning, Math.abs(quarters)), signal);
+  /**
+   * Quarter turns around the wheel axle, without minding where the body ends. With a gyro the
+   * turn is measured; without one it is timed.
+   */
+  async spin(quarters, signal) {
+    if (this.gyro && (await this.#spinTo(quarters * 90, signal))) return;
+    await this.rotate(quarters, turnTime(this.#tuning, Math.abs(quarters)), signal);
+  }
+
+  /**
+   * Looks for the gyro sensor: true when the firmware answers and the sensor is alive. A
+   * firmware that reads a gyro which is not plugged in answers 0 every time.
+   */
+  async findGyro() {
+    const first = await this.readHeading();
+    await sleep(100);
+    const second = first === null ? null : await this.readHeading();
+    this.gyro = second !== null && (first !== 0 || second !== 0);
+    this.#gyroWay = 0;
+    return this.gyro;
+  }
+
+  /** How far the robot has turned on the floor, in degrees from −180 to 180, by the gyro; null if no answer. */
+  readHeading() {
+    return this.#ask(headingRequest);
+  }
+
+  /**
+   * Turns `degrees` to the right (to the left when negative) by what the gyro sees: spins until
+   * just short of the angle, lets the robot come to rest, and puts right what is missing or too
+   * much with short pushes. Resolves with false, without moving, when the gyro does not answer.
+   */
+  async #spinTo(degrees, signal) {
+    const [way, want] = [Math.sign(degrees), Math.abs(degrees)];
+    const { speed, quarterTurnMs } = this.#tuning;
+    let heading = await this.readHeading();
+    if (heading === null) return false;
+    /** What the gyro has counted since the start, its own way round. */
+    let counted = 0;
+    /** Degrees turned the way that was asked. Until a turn has shown which way up the sensor is, any turning counts. */
+    const turned = () => (this.#gyroWay === 0 ? Math.abs(counted) : counted * this.#gyroWay * way);
+    const look = async () => {
+      const now = await this.readHeading();
+      if (now === null) return false;
+      counted += turnBetween(heading, now);
+      heading = now;
+      return true;
+    };
+    const push = (direction, ms) => this.#driveFor(direction * way * speed, -direction * way * speed, ms, signal);
+
+    /** Degrees a millisecond: the timed turn's to begin with, then what the gyro sees. */
+    let rate = 90 / Math.max(1, quarterTurnMs - SPIN_LOST_MS);
+    let [seen, seenAt, lookMs] = [0, performance.now(), 0];
+    const giveUp = seenAt + GYRO_PATIENCE * turnTime(this.#tuning, want / 90) + REPLY_TIMEOUT_MS;
+    await this.drive(way * speed, -way * speed);
+    try {
+      for (;;) {
+        const left = want - this.#coast - seen;
+        if (left <= 0 || performance.now() >= giveUp) break;
+        if (left / rate <= lookMs) {
+          // The next look would come too late: wait out what is left.
+          await sleep(Math.max(0, left / rate - (performance.now() - seenAt)), signal);
+          break;
+        }
+        const asked = performance.now();
+        const answered = await Promise.race([look(), sleep(Math.max(0, giveUp - asked), signal).then(() => false)]);
+        if (!answered) continue;
+        const now = performance.now();
+        // The first clear movement tells which way up the sensor is mounted.
+        if (this.#gyroWay === 0 && Math.abs(counted) > 10) this.#gyroWay = Math.sign(counted) * way;
+        if (turned() > seen && seen > 0) rate = (turned() - seen) / (now - seenAt);
+        [seen, seenAt, lookMs] = [turned(), now, now - asked];
+      }
+    } finally {
+      await this.stop();
+    }
+    const stoppedAt = seen + rate * (performance.now() - seenAt);
+    /** The time a push loses getting going, and the last push: its length and where it began. */
+    let [lost, pushed, from] = [SPIN_LOST_MS, 0, 0];
+    for (let fix = 0; ; fix++) {
+      await sleep(GYRO_SETTLE_MS, signal);
+      if (!(await look())) break;
+      // What the robot turned after it was told to stop is how early to stop the next time.
+      if (fix === 0) this.#coast = Math.max(0, Math.min(45, (this.#coast + turned() - stoppedAt) / 2));
+      // A push that went too far or not far enough lost less or more time than was thought.
+      else lost = Math.max(0, Math.min(2 * SPIN_LOST_MS, pushed - Math.abs(turned() - from) / rate));
+      const missing = want - turned();
+      if (Math.abs(missing) <= GYRO_CLOSE_DEGREES || fix === GYRO_FIXES) break;
+      [pushed, from] = [lost + Math.abs(missing) / rate, turned()];
+      await push(Math.sign(missing), pushed);
+    }
+    return true;
   }
 
   /** Spins on the spot during `ms`, clockwise when `degrees` is positive. The mBot cannot measure the angle. */

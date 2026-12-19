@@ -10,7 +10,7 @@ const MOST_LINES = 200;
 /** How often the sensors are read while they are being watched. */
 const READ_EVERY_MS = 400;
 const NOTHING = '—';
-const SENSORS = ['distance', 'line', 'light', 'button', 'firmware', 'link'];
+const SENSORS = ['distance', 'line', 'light', 'button', 'gyro', 'firmware', 'link'];
 
 /**
  * The "Pais" tab, for grown-ups: what the sensors read, live, and a command line. What the robot
@@ -137,6 +137,7 @@ export class ParentsView {
     const seen = await this.#hub.readLine();
     const light = await ask((robot) => robot.readLight());
     const pressed = await ask((robot) => robot.readButton());
+    const heading = real?.gyro ? await ask((robot) => robot.readHeading()) : null;
     if (real !== this.#versionOf) {
       this.#version = await ask((robot) => robot.readVersion());
       if (this.#version || !real) this.#versionOf = real;
@@ -149,6 +150,7 @@ export class ParentsView {
     this.#metrics.line.note.textContent = T.parents.lineSeen[seen] ?? T.parents.sensors.line.note;
     show('light', light === null ? null : String(Math.round(light)));
     show('button', pressed === null ? null : pressed ? T.parents.pressed : T.parents.released);
+    show('gyro', heading === null ? null : T.parents.degrees(heading));
     show('firmware', this.#version);
     show('link', real ? T.parents.answeredIn(answeredIn) : null);
     this.#metrics.link.note.textContent = real ? describeHealth(this.#link.health) : T.parents.sensors.link.note;

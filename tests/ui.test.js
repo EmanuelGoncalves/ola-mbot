@@ -129,7 +129,7 @@ test('ui: the Pais tab shows the sensors live and answers the command line', asy
   const view = parents.element;
   equal([...view.children].map((child) => child.tagName), ['HEADER', 'SECTION', 'SECTION', 'DETAILS'], 'two panels, and the reading folded away:');
   const values = () => [...view.querySelectorAll('.metric-value')].map((value) => value.textContent);
-  equal(values(), Array(6).fill('—').with(1, ''), 'before the first reading:');
+  equal(values(), Array(7).fill('—').with(1, ''), 'before the first reading:');
   buttonNamed(view, 'Ler ao vivo').click();
   await tick(30);
   ok(values()[0].endsWith(' cm'), `the robot on screen sees the edge of the mat: ${values()[0]}`);

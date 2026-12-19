@@ -10,7 +10,9 @@ export const WRITE_UUID = '0000ffe3-0000-1000-8000-00805f9b34fb';
 const HEADER = [0xff, 0x55];
 const LINE_END = [0x0d, 0x0a];
 const Action = { GET: 1, RUN: 2, RESET: 4 };
-const Device = { VERSION: 0, ULTRASONIC: 1, LIGHT_SENSOR: 3, JOYSTICK: 5, RGB_LED: 8, LINE_FOLLOWER: 17, TONE: 34, BUTTON: 35 };
+const Device = { VERSION: 0, ULTRASONIC: 1, LIGHT_SENSOR: 3, JOYSTICK: 5, GYRO: 6, RGB_LED: 8, LINE_FOLLOWER: 17, TONE: 34, BUTTON: 35 };
+/** The gyro's axis that points up: turning on the floor is turning around it. */
+const GYRO_UP = 3;
 const Port = { LINE_FOLLOWER: 2, ULTRASONIC: 3, LIGHT_SENSOR: 6, RGB_LED: 7, BUTTON: 7 };
 const RGB_SLOT = 2;
 const ALL_LEDS = 0;
@@ -67,6 +69,15 @@ export function lightRequest(index) {
 /** Asks whether the button on the board is pressed: the reply is 1 when it is. */
 export function buttonRequest(index) {
   return packet(index, Action.GET, Device.BUTTON, Port.BUTTON, 0);
+}
+
+/**
+ * Asks the gyro sensor how far the robot has turned on the floor, in degrees from −180 to 180.
+ * The sensor talks over wires that every port shares, so the port does not matter. The factory
+ * firmware does not answer this: only one that reads the gyro does.
+ */
+export function headingRequest(index) {
+  return packet(index, Action.GET, Device.GYRO, 1, GYRO_UP);
 }
 
 /** Asks any sensor the firmware knows, by its device number and what follows it (a port, a slot). */
